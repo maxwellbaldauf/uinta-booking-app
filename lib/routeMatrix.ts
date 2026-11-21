@@ -8,7 +8,97 @@
 // copy, tuned to its own latency budget (this one serves a real customer
 // waiting synchronously on the booking/reschedule slot picker).
 
+import { createAdminClient } from "./supabase/admin";
+import { getBusiness } from "./tenant/business";
+import { sendRouteMatrixBudgetAlert } from "./email/routeMatrixBudgetAlert";
+
 export type LatLng = { lat: number; lng: number };
+
+// ---- Cost guard ------------------------------------------------------------
+// Every paid call goes through getDrivingDurations, which refuses (throwing
+// RouteMatrixBudgetError — a separate class, never retried) unless ALL hold:
+//   1. ROUTE_MATRIX_PAID_CALLS=1 is set on this deployment. Default OFF, so a
+//      deployment nobody switched on (or a local run, whose .env.local may
+//      carry production keys) never bills.
+//   2. the request is <= 25 elements (rerank.ts prices only the 25 nearest
+//      scheduled jobs per lookup), and
+//   3. today's total across every business/app stays within
+//      ROUTE_MATRIX_DAILY_BUDGET (default 800 — below the 1,000/day Google
+//      quota cap), reserved atomically in the shared database
+//      (route_matrix_reserve) BEFORE the call. If the counter can't be reached
+//      it fails closed.
+// rerankCandidatesByDrivingTime already turns ANY Route Matrix failure into
+// "use the SQL's own order", so a refusal is invisible to customers. Only the
+// number of elements WE REQUESTED is recorded — never anything Google returns
+// (Google's terms don't allow storing durations/distances).
+export class RouteMatrixBudgetError extends Error {
+  constructor(
+    message: string,
+    public readonly reason: "disabled" | "daily_budget" | "counter_error"
+  ) {
+    super(message);
+    this.name = "RouteMatrixBudgetError";
+  }
+}
+
+const CALLER = "booking_availability";
+const DEFAULT_DAILY_BUDGET = 800;
+
+function dailyBudget(): number {
+  const raw = process.env.ROUTE_MATRIX_DAILY_BUDGET;
+  if (raw == null || raw.trim() === "") return DEFAULT_DAILY_BUDGET;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : DEFAULT_DAILY_BUDGET;
+}
+
+function environmentLabel(): string {
+  if (process.env.ROUTE_MATRIX_ENV) return process.env.ROUTE_MATRIX_ENV;
+  return process.env.NETLIFY ? "production" : "local";
+}
+
+async function noteUsage(kind: "fallback" | "alerted"): Promise<void> {
+  try {
+    const business = await getBusiness();
+    await createAdminClient().rpc("route_matrix_note", {
+      p_business_slug: business.slug,
+      p_caller: CALLER,
+      p_environment: environmentLabel(),
+      p_kind: kind,
+    });
+  } catch {
+    // bookkeeping only
+  }
+}
+
+async function reserveElements(elements: number): Promise<void> {
+  const budget = dailyBudget();
+  let row: { allowed: boolean; first_denial: boolean; used_today: number } | undefined;
+  try {
+    const business = await getBusiness();
+    const { data, error } = await createAdminClient().rpc("route_matrix_reserve", {
+      p_business_slug: business.slug,
+      p_caller: CALLER,
+      p_environment: environmentLabel(),
+      p_elements: elements,
+      p_daily_budget: budget,
+    });
+    if (error) throw new Error(error.message);
+    row = Array.isArray(data) ? data[0] : data;
+  } catch (err) {
+    console.warn("route matrix: usage counter unavailable — using the free fallback", err instanceof Error ? err.message : err);
+    throw new RouteMatrixBudgetError("Route Matrix usage counter unavailable", "counter_error");
+  }
+  if (!row) throw new RouteMatrixBudgetError("Route Matrix usage counter returned nothing", "counter_error");
+  if (!row.allowed) {
+    if (row.first_denial) {
+      // First refusal today: tell the owner once. Best effort.
+      const sent = await sendRouteMatrixBudgetAlert({ caller: CALLER, requested: elements, usedToday: row.used_today, budget });
+      if (sent) await noteUsage("alerted");
+    }
+    throw new RouteMatrixBudgetError(`Route Matrix daily budget reached (${row.used_today}/${budget})`, "daily_budget");
+  }
+  console.log(`route matrix: reserved ${elements} elements caller=${CALLER} usedToday=${row.used_today}/${budget}`);
+}
 
 const ROUTE_MATRIX_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix";
 const FIELD_MASK = "originIndex,destinationIndex,duration,distanceMeters,status,condition";
@@ -45,7 +135,10 @@ export class RouteMatrixError extends Error {
 export function isRetryableRouteMatrixError(err: unknown): boolean {
   if (err instanceof RouteMatrixError) {
     if (err.status == null) return true; // network-level failure
-    return err.status === 429 || err.status >= 500;
+    // 429 is deliberately NOT retried: at this app's volume it means the Google
+    // quota/cap is exhausted (RESOURCE_EXHAUSTED), which a retry a moment later
+    // can't fix — it would only eat the customer-facing time budget.
+    return err.status >= 500;
   }
   // Anything else (a thrown validation/programmer error, e.g. the
   // "chunk to 25" guard, or an unrelated bug) is deterministic — retrying
@@ -63,14 +156,18 @@ export async function getDrivingDurations(
   destinations: LatLng[],
   opts?: { signal?: AbortSignal }
 ): Promise<Map<number, number>> {
+  if (destinations.length === 0) return new Map();
+  if (process.env.ROUTE_MATRIX_PAID_CALLS !== "1") {
+    throw new RouteMatrixBudgetError("Route Matrix paid calls are switched off (ROUTE_MATRIX_PAID_CALLS)", "disabled");
+  }
   const apiKey = process.env.GOOGLE_ROUTE_MATRIX_API_KEY;
   if (!apiKey) throw new RouteMatrixError("GOOGLE_ROUTE_MATRIX_API_KEY not configured", null);
-  if (destinations.length === 0) return new Map();
   if (destinations.length > MAX_DESTINATIONS_PER_CALL) {
     throw new Error(
       `getDrivingDurations: chunk destinations to ${MAX_DESTINATIONS_PER_CALL} or fewer before calling`
     );
   }
+  await reserveElements(destinations.length);
 
   const body = {
     origins: [
@@ -96,10 +193,12 @@ export async function getDrivingDurations(
       signal: opts?.signal,
     });
   } catch (err) {
+    void noteUsage("fallback");
     throw new RouteMatrixError(`Route Matrix request failed: ${(err as Error).message}`, null);
   }
 
   if (!res.ok) {
+    void noteUsage("fallback");
     const text = await res.text().catch(() => "");
     throw new RouteMatrixError(`Route Matrix request failed: ${res.status} ${text}`, res.status);
   }

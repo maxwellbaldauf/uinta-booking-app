@@ -15,7 +15,12 @@
 // when a fallback to today's exact behavior is already a perfectly fine
 // outcome.
 import { withRetry } from "@/lib/retry";
-import { getDrivingDurations, isRetryableRouteMatrixError, type LatLng } from "@/lib/routeMatrix";
+import {
+  getDrivingDurations,
+  isRetryableRouteMatrixError,
+  RouteMatrixBudgetError,
+  type LatLng,
+} from "@/lib/routeMatrix";
 import type { NearbyJob } from "./nearbyJobs";
 
 export type RawSlot = {
@@ -26,6 +31,16 @@ export type RawSlot = {
 };
 
 const RERANK_TIMEOUT_MS = 2000;
+const MAX_PRICED_LOCATIONS = 25;
+
+function haversineMiles(a: LatLng, b: LatLng): number {
+  const R = 3958.8;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 const RETRY_ATTEMPTS = 2;
 const RETRY_BACKOFF_MS = [150];
 
@@ -51,8 +66,17 @@ async function computeRerankedOrder(
   for (const job of nearbyJobs) {
     byLocation.set(locationKey(job), { lat: job.lat, lng: job.lng });
   }
-  const locationKeys = Array.from(byLocation.keys());
-  const locations = locationKeys.map((k) => byLocation.get(k)!);
+  // One lookup prices at most the 25 scheduled-job locations nearest the
+  // customer in a straight line (a single <=25-element request), not every
+  // scheduled job in the window — the paid element count per lookup is capped
+  // no matter how full the calendar gets. Days whose only neighbors are
+  // farther than that simply sort after days with a priced neighbor.
+  const nearest = Array.from(byLocation.entries())
+    .map(([key, loc]) => ({ key, loc, miles: haversineMiles(target, loc) }))
+    .sort((a, b) => a.miles - b.miles)
+    .slice(0, MAX_PRICED_LOCATIONS);
+  const locationKeys = nearest.map((c) => c.key);
+  const locations = nearest.map((c) => c.loc);
 
   const chunks: { keys: string[]; locs: LatLng[] }[] = [];
   for (let i = 0; i < locations.length; i += 25) {
@@ -126,7 +150,11 @@ export async function rerankCandidatesByDrivingTime(
       rejectOnAbort(controller.signal),
     ]);
   } catch (err) {
-    console.error("rerankCandidatesByDrivingTime: falling back to the SQL's own order", err);
+    if (err instanceof RouteMatrixBudgetError) {
+      console.warn(`rerankCandidatesByDrivingTime: not priced (${err.reason}) — using the SQL's own order`);
+    } else {
+      console.error("rerankCandidatesByDrivingTime: falling back to the SQL's own order", err);
+    }
     return sqlCandidates;
   } finally {
     clearTimeout(timeout);
