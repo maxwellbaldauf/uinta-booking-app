@@ -36,6 +36,7 @@ import { sendBookingConfirmationEmail } from "@/lib/email/bookingConfirmation";
 import { sendOwnerBookingAlert } from "@/lib/email/ownerBookingAlert";
 import { subscribeToQuotesList } from "@/lib/kit";
 import { syncJobCalendar } from "@/lib/calendarSync";
+import { NAP } from "@/lib/site";
 
 export class SlotUnavailableError extends Error {}
 
@@ -52,26 +53,38 @@ export function parseMachineCount(v: unknown): number {
 }
 
 // The machine count a booking is for. A returning customer who already has a property at
-// this address keeps THAT property's stored count (and, below, its stored price); a bare
-// "saw times" lead property carries no real count and is ignored. Otherwise the customer's choice.
+// this address keeps THAT property's stored count (and, below, its stored price), but only when
+// BOTH email and phone match: a single-factor match is a UX convenience and must not reveal or
+// apply a customer's stored property data. A bare "saw times" lead property carries no real count:
+// it is not trusted, and (leadHitId) its count is written when the booking reuses it. Otherwise
+// the customer's choice.
 async function resolveMachines(
   matched: MatchedCustomer | null,
-  address: string,
+  details: { email: string; phone: string; address: string },
   coords: { lat: number; lng: number },
   requested: unknown
-): Promise<{ machineCount: number; existing: CustomerPropertyRow | null }> {
-  let existing: CustomerPropertyRow | null = null;
+): Promise<{ machineCount: number; existing: CustomerPropertyRow | null; leadHitId: string | null }> {
+  let hit: CustomerPropertyRow | null = null;
   if (matched) {
     try {
-      existing = await findCustomerProperty(matched.id, address, coords);
+      hit = await findCustomerProperty(matched.id, details.address, coords);
     } catch (err) {
       console.error("existing-property lookup failed; using the requested machine count", err);
     }
-    if (existing && existing.plan_status === "pending" && existing.notes?.startsWith(SAW_TIMES_NOTE)) {
-      existing = null;
-    }
   }
-  return { machineCount: existing ? machineCountOf(existing) : parseMachineCount(requested), existing };
+  const isLead = !!hit && hit.plan_status === "pending" && !!hit.notes?.startsWith(SAW_TIMES_NOTE);
+  const existing = hit && !isLead && matched && bothFactorsMatch(matched, details) ? hit : null;
+  return {
+    machineCount: existing ? machineCountOf(existing) : parseMachineCount(requested),
+    existing,
+    leadHitId: isLead && hit ? hit.id : null,
+  };
+}
+
+// The stored property a returning customer keeps pricing from. An archived customer who comes back
+// gets the CURRENT rate, not the old locked-in custom price (see wasArchived in createBookingRecord).
+function storedPricing(existing: CustomerPropertyRow | null, matched: MatchedCustomer | null) {
+  return existing && matched?.archived_at != null ? { ...existing, custom_price_cents: null } : existing;
 }
 
 // Same rule createBookingRecord applies: a verified (email AND phone), non-archived matched
@@ -176,7 +189,7 @@ export async function checkAvailability(
   const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
   const { machineCount, existing } = await resolveMachines(
     matched,
-    details.address,
+    details,
     { lat: geo.lat, lng: geo.lng },
     opts?.machineCount
   );
@@ -209,8 +222,9 @@ export async function checkAvailability(
 
   const tiers = await getSettings();
   const grandfathered = verifiedGrandfatheredCents(matched, details);
-  const priceCents = existing && matched && bothFactorsMatch(matched, details)
-    ? getEffectivePriceCents(existing, {
+  const stored = storedPricing(existing, matched);
+  const priceCents = stored
+    ? getEffectivePriceCents(stored, {
         basePriceCents: tiers.base_price_cents,
         commercialPriceCents: tiers.commercial_price_cents,
       })
@@ -369,9 +383,9 @@ export async function createBookingRecord(
 
   const settings = await getSettings();
   const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
-  const machines = await resolveMachines(matched, details.address, { lat: geo.lat, lng: geo.lng }, input.machineCount);
+  const machines = await resolveMachines(matched, details, { lat: geo.lat, lng: geo.lng }, input.machineCount);
   if (machines.machineCount > MAX_ONLINE_MACHINES) {
-    throw new MultiMachineError("We book three or more machines by phone. Please call or text (801) 796-2675.");
+    throw new MultiMachineError(`We book three or more machines by phone. Please call or text ${NAP.phoneDisplay}.`);
   }
   const machineCount = machines.machineCount;
   const blocksNeeded = machineCount;
@@ -658,6 +672,15 @@ export async function createBookingRecord(
   if (propertyError || !property) {
     throw new Error(`Could not save the property: ${propertyError?.message}`);
   }
+  // A "saw times" lead property that was reused (it had a job, so it could not be converted in
+  // place) carries no real count: record what the customer chose so later visits match this one.
+  if (reused && machines.leadHitId === reused.id) {
+    const { error: mcError } = await supabase
+      .from("properties")
+      .update({ machine_count: machineCount })
+      .eq("id", reused.id);
+    if (mcError) console.error("could not save machine count on reused lead property", mcError.message);
+  }
 
   // --- payment persistence ---
   if (resolvedCard) {
@@ -706,7 +729,7 @@ export async function createBookingRecord(
         // A reused property keeps its stored price and machine count; a new or
         // converted one is priced from this booking.
         reused && machines.existing && reused.id === machines.existing.id
-          ? machines.existing
+          ? storedPricing(machines.existing, matched)!
           : { service_type: input.serviceType, custom_price_cents: customPriceCents, machine_count: machineCount },
         {
           basePriceCents: settings.base_price_cents,

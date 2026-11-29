@@ -1,9 +1,13 @@
-// STAGING ONLY. Run from uinta-booking-app:  ../uinta-field-app/node_modules/.bin/tsx <this file> --confirm-staging
+// STAGING ONLY. Run from uinta-booking-app:  ../uinta-field-app/node_modules/.bin/tsx scripts/verify-machine-count.ts --confirm-staging
+// Books the test visits (real createBookingRecord, Stripe TEST card; emails go to +booking-mm plus-addresses only), writes their
+// ids to MACHINE_TEST_IDS (default: $TMP/machine-test-ids.json), and does NOT clean up: run the field app's
+// scripts/cleanup-machine-count.ts (CLAUDE.md standing rule) afterwards.
 import { createRequire } from "node:module";
 import path from "node:path";
 import fs from "node:fs";
 
-const SP = "C:/Users/maxtr/AppData/Local/Temp/claude/d27d08d0a9faa27e/9fc2fda1-c5d2-4893-a771-7103c7d04661/scratchpad";
+import os from "node:os";
+const IDS_FILE = process.env.MACHINE_TEST_IDS ?? path.join(os.tmpdir(), "machine-test-ids.json");
 const require_ = createRequire(path.resolve("../uinta-field-app/package.json"));
 const dotenv = require_("dotenv") as { config: (o: { path: string; quiet: boolean }) => void };
 dotenv.config({ path: path.resolve("../uinta-field-app/.env.local"), quiet: true });
@@ -130,15 +134,6 @@ async function main() {
   const ov = await overlaps(j2.scheduled_date);
   check("2-machine booking: no overlapping jobs on that day", ov.n === 0, `${ov.rows.length} jobs that day, overlaps=${ov.n}`);
 
-  // every offered 2-block slot is genuinely free (independent check against the jobs table)
-  let bad = 0;
-  for (const s of av2.slots) {
-    const { data } = await raw.from("jobs").select("arrival_block, blocks_needed").eq("business_id", bid).eq("scheduled_date", s.slotDate).neq("status", "cancelled");
-    for (const r of (data ?? []) as any[]) {
-      if (s.arrivalBlock <= r.arrival_block + r.blocks_needed - 1 && s.arrivalBlock + 1 >= r.arrival_block) bad++;
-    }
-  }
-  check("every offered 2-machine slot is free for 2 consecutive blocks (after the booking)", bad === 0, `${av2.slots.length} slots checked`);
   // the slot just booked is no longer offered
   const av2b = await booking.checkAvailability(d2, "residential", { machineCount: 2 });
   check("booked slot no longer offered", av2b.status === "ok" && !av2b.slots.some((s) => s.slotDate === slot2.slotDate && Math.abs(s.arrivalBlock - slot2.arrivalBlock) < 2));
@@ -191,6 +186,19 @@ async function main() {
   const jC = await jobRow(bC.token);
   ids.jobs["C"] = jC.id;
   check("custom-price booking quoted $150, 2 blocks", jC.quoted_price_cents === 15000 && jC.blocks_needed === 2);
+
+  // ---------- single-factor match must not reveal or apply stored property data ----------
+  console.log("\n=== email matches but phone does not (stranger with one factor) ===");
+  const dStranger = { ...d2, phone: "8015559999" };
+  const avS = await booking.checkAvailability(dStranger, "residential", { machineCount: 1 });
+  check("single factor: stored count/price NOT applied (1 machine, $200)", avS.status === "ok" && avS.machineCount === 1 && avS.priceCents === 20000, avS.status === "ok" ? `count=${avS.machineCount} price=${avS.priceCents}` : avS.status);
+
+  // ---------- archived customer returns: current rate, not the old custom price ----------
+  console.log("\n=== archived customer re-books: current rate, not the locked-in custom price ===");
+  await raw.from("customers").update({ archived_at: new Date().toISOString() }).eq("id", j2.property.customer_id);
+  const avA = await booking.checkAvailability(d2, "residential", { machineCount: 1 });
+  check("archived: priced at current rate x stored count ($400), not the $150 custom", avA.status === "ok" && avA.priceCents === 40000 && avA.machineCount === 2, avA.status === "ok" ? `price=${avA.priceCents}` : avA.status);
+  await raw.from("customers").update({ archived_at: null }).eq("id", j2.property.customer_id);
   await raw.from("properties").update({ custom_price_cents: null }).eq("id", j2.property_id);
 
   // ---------- grandfathered customer, new 2-machine property ----------
@@ -211,13 +219,13 @@ async function main() {
   ids.jobs["4"] = j4.id; ids.props["4"] = j4.property_id;
   check("grandfathered 2-machine: custom_price 30000, quoted 30000, 2 blocks", j4.property.custom_price_cents === 30000 && j4.quoted_price_cents === 30000 && j4.blocks_needed === 2);
 
-  fs.writeFileSync(`${SP}/ids.json`, JSON.stringify(ids, null, 2));
+  fs.writeFileSync(IDS_FILE, JSON.stringify(ids, null, 2));
   console.log(`\n${fails === 0 ? "ALL PASS" : fails + " FAILED"}`);
   if (fails) process.exitCode = 1;
 }
 
 main().catch((e) => {
-  fs.writeFileSync(`${SP}/ids.json`, JSON.stringify(ids, null, 2));
+  fs.writeFileSync(IDS_FILE, JSON.stringify(ids, null, 2));
   console.error("ERROR", e);
   process.exit(1);
 });

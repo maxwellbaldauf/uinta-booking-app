@@ -23,6 +23,7 @@ type Prop = {
   customer_id: string | null;
   service_type: string | null;
   custom_price_cents: number | null;
+  machine_count: number | null;
   ice_maker_brand: string | null;
   ice_maker_model: string | null;
   customer: { full_name: string | null; phone: string | null } | null;
@@ -37,7 +38,7 @@ async function loadJob(jobId: string): Promise<JobRow | null> {
     .from("jobs")
     .select(
       "id, scheduled_date, arrival_block, blocks_needed, quoted_price_cents, " +
-        "property:properties(id, customer_id, address, service_type, custom_price_cents, ice_maker_brand, ice_maker_model, customer:customers(full_name, phone))"
+        "property:properties(id, customer_id, address, service_type, custom_price_cents, machine_count, ice_maker_brand, ice_maker_model, customer:customers(full_name, phone))"
     )
     .eq("id", jobId)
     .single();
@@ -121,6 +122,7 @@ export async function buildOwnerBookingAlert(
         {
           service_type: property?.service_type === "commercial" ? "commercial" : "residential",
           custom_price_cents: property?.custom_price_cents ?? null,
+          machine_count: property?.machine_count ?? null,
         },
         {
           basePriceCents: settings.base_price_cents,
@@ -153,6 +155,7 @@ export async function buildOwnerBookingAlert(
         ]
       : []),
     { label: "Price", value: price },
+    ...((property?.machine_count ?? 1) > 1 ? [{ label: "Ice machines", value: String(property?.machine_count) }] : []),
     { label: "Ice maker", value: iceMaker },
   ];
 
