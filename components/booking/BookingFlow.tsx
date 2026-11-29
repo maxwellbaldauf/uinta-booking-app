@@ -4,10 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PaymentSetup, type PaymentSetupResult } from "@/components/payment/PaymentSetup";
 import { createBooking, type CreateBookingResponse } from "@/app/book/actions";
 import { ErrorBanner, secondaryButtonStyle } from "@/components/ui/form";
-import { DetailsStep, type BookingDetails } from "./DetailsStep";
+import { DetailsStep, type BookingDetails, type MachineChoice } from "./DetailsStep";
 import { AgreementStep } from "./AgreementStep";
 import { HeardAboutStep } from "./HeardAboutStep";
-import { MachinesStep, type MachineChoice } from "./MachinesStep";
 import type { HeardAboutAnswer } from "@/lib/heardAbout";
 import { SlotStep, type OfferedSlotView } from "./SlotStep";
 import { DeadEndNotice, type DeadEndKind } from "./DeadEndNotice";
@@ -19,7 +18,6 @@ const SERVICE_TYPE = "residential" as const;
 
 type Step =
   | "details"
-  | "machines"
   | "source"
   | "agreement"
   | "slots"
@@ -109,17 +107,10 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     [monthlyCtx]
   );
 
-  // Details are collected first; the machine count (which decides the blocks a visit needs)
-  // comes next, and only then are times looked up.
-  function handleDetails(d: BookingDetails) {
+  // The details form includes the machine count (which decides the blocks a visit needs);
+  // submitting it looks up times.
+  async function handleDetails(d: BookingDetails, machineCount: 1 | 2) {
     setDetails(d);
-    setError(null);
-    setStep("machines");
-  }
-
-  async function handleMachines(machineCount: 1 | 2) {
-    if (!details) return;
-    const d = details;
     setMachineChoice(machineCount);
     setBusy(true);
     setError(null);
@@ -302,23 +293,9 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         initial={details ?? undefined}
         busy={busy}
         error={error}
+        machineChoice={machineChoice}
+        onMachineChoice={setMachineChoice}
         onSubmit={handleDetails}
-      />
-    );
-  }
-
-  if (step === "machines" && details) {
-    return (
-      <MachinesStep
-        key={machineChoice ?? 0}
-        initial={machineChoice}
-        busy={busy}
-        error={error}
-        onBack={() => {
-          setError(null);
-          setStep("details");
-        }}
-        onContinue={handleMachines}
       />
     );
   }
@@ -339,7 +316,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         onBack={() => {
           setDeadEnd(null);
           setError(null);
-          setStep("machines");
+          setStep("details");
         }}
       />
     );

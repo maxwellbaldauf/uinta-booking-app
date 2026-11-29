@@ -11,6 +11,18 @@ import {
 } from "@/components/ui/form";
 import { validateContact, type ContactFields } from "@/lib/contactValidation";
 import { AddressAutocompleteField } from "./AddressAutocompleteField";
+import { NAP } from "@/lib/site";
+
+// "How many ice machines?" lives on this form: the count decides how many arrival blocks a visit
+// needs, so it is asked before any times are looked up. 1 and 2 continue online; "3 or more" is
+// booked by phone, so it shows a call-or-text message and cannot be submitted. A returning
+// customer's stored count (if they already have this property) is applied by the server anyway.
+export type MachineChoice = 1 | 2 | 3;
+const MACHINE_OPTIONS: { value: MachineChoice; label: string }[] = [
+  { value: 1, label: "1" },
+  { value: 2, label: "2" },
+  { value: 3, label: "3 or more" },
+];
 
 export type BookingDetails = {
   fullName: string;
@@ -37,12 +49,16 @@ export function DetailsStep({
   initial,
   busy,
   error,
+  machineChoice,
+  onMachineChoice,
   onSubmit,
 }: {
   initial?: BookingDetails;
   busy: boolean;
   error: string | null;
-  onSubmit: (details: BookingDetails) => void;
+  machineChoice: MachineChoice | null;
+  onMachineChoice: (choice: MachineChoice) => void;
+  onSubmit: (details: BookingDetails, machineCount: 1 | 2) => void;
 }) {
   const [d, setD] = useState<BookingDetails>(initial ?? EMPTY);
   const set = (k: keyof BookingDetails) => (e: { target: { value: string } }) =>
@@ -60,7 +76,8 @@ export function DetailsStep({
 
   const errors = validateContact(d);
   const valid = Object.keys(errors).length === 0;
-  const canSubmit = valid && !busy;
+  const machinesOk = machineChoice === 1 || machineChoice === 2;
+  const canSubmit = valid && machinesOk && !busy;
   const shown = (k: keyof ContactFields) => (touched[k] ? errors[k] ?? null : null);
   const fieldProps = (k: keyof ContactFields) => {
     const msg = shown(k);
@@ -78,6 +95,7 @@ export function DetailsStep({
   if (errors.email) missing.push("a valid email");
   if (errors.phone) missing.push("a valid phone number");
   if (errors.address) missing.push("your street address");
+  if (machineChoice == null) missing.push("how many ice machines");
   const missingLine =
     missing.length === 0
       ? null
@@ -85,7 +103,7 @@ export function DetailsStep({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || (machineChoice !== 1 && machineChoice !== 2)) return;
     onSubmit({
       fullName: d.fullName.trim(),
       email: d.email.trim(),
@@ -94,7 +112,7 @@ export function DetailsStep({
       iceMakerBrand: d.iceMakerBrand.trim(),
       iceMakerModel: d.iceMakerModel.trim(),
       quotesOptIn: d.quotesOptIn,
-    });
+    }, machineChoice);
   }
 
   return (
@@ -142,6 +160,52 @@ export function DetailsStep({
           describedBy={shown("address") ? "details-address-error" : undefined}
         />
       </Field>
+      <fieldset
+        style={{ border: "none", margin: 0, padding: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
+      >
+        <legend style={{ padding: 0, marginBottom: "var(--space-2)", fontSize: 14, fontWeight: 600 }}>
+          How many ice machines?
+        </legend>
+        <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+          {MACHINE_OPTIONS.map((o) => {
+            const selected = machineChoice === o.value;
+            return (
+              <label
+                key={o.value}
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  alignItems: "center",
+                  minHeight: 48,
+                  padding: "10px var(--space-4)",
+                  cursor: "pointer",
+                  fontSize: 16,
+                  flex: "1 1 0",
+                  border: `1px solid ${selected ? "var(--color-primary)" : "var(--color-border)"}`,
+                  background: selected ? "var(--color-bg-subtle)" : "var(--color-bg)",
+                  borderRadius: "var(--radius)",
+                }}
+              >
+                <input
+                  type="radio"
+                  name="machines"
+                  value={o.value}
+                  checked={selected}
+                  onChange={() => onMachineChoice(o.value)}
+                  style={{ width: 20, height: 20, flexShrink: 0, margin: 0 }}
+                />
+                <span style={{ whiteSpace: "nowrap" }}>{o.label}</span>
+              </label>
+            );
+          })}
+        </div>
+        {machineChoice === 3 && (
+          <p role="status" style={{ margin: 0, color: "var(--color-fg-muted)" }}>
+            For three or more machines, we book directly. Call or text{" "}
+            <a href={NAP.phoneHref}>{NAP.phoneDisplay}</a> and we&apos;ll set it up with you.
+          </p>
+        )}
+      </fieldset>
       <Field label="Ice maker brand" hint="Optional">
         <input style={inputStyle} value={d.iceMakerBrand} onChange={set("iceMakerBrand")} />
       </Field>
