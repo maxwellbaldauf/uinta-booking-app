@@ -60,6 +60,7 @@ type ReminderProperty = {
   service_interval_months: number | null;
   service_type: "residential" | "commercial";
   custom_price_cents: number | null;
+  machine_count?: number | null;
   customer: SweepCustomer | SweepCustomer[] | null;
 };
 
@@ -68,7 +69,7 @@ function flatten<T>(v: T | T[] | null | undefined): T | null {
 }
 
 const JOB_COLUMNS =
-  "id, scheduled_date, arrival_block, blocks_needed, access_token, quoted_price_cents, property:properties(address, service_interval_months, service_type, custom_price_cents, customer:customers(id, full_name, email, payment_mode, stripe_customer_id, default_payment_method_id, payment_setup_token, payment_setup_token_expires_at))";
+  "id, scheduled_date, arrival_block, blocks_needed, access_token, quoted_price_cents, property:properties(address, service_interval_months, service_type, custom_price_cents, machine_count, customer:customers(id, full_name, email, payment_mode, stripe_customer_id, default_payment_method_id, payment_setup_token, payment_setup_token_expires_at))";
 
 // The 30-day heads-up is for annual service only: a property on the 12-month interval (a property
 // with no interval of its own follows the business default, like the agreement and the field app).
@@ -139,7 +140,9 @@ export function buildReminderContent(params: {
   // fallback for the edge case of a legacy row with no quoted price at all.
   const priceCents =
     params.job.quoted_price_cents ?? getEffectivePriceCents(property, params.tiers);
+  const machines = property.machine_count ?? 1;
   const priceText = `$${(priceCents / 100).toFixed(2)}`;
+  const priceLine = machines > 1 ? `${priceText} per visit (${machines} machines)` : `${priceText} per visit`;
   const manageUrl = params.job.access_token
     ? `${params.appBaseUrl}/visit/${params.job.access_token}`
     : params.appBaseUrl;
@@ -158,7 +161,7 @@ export function buildReminderContent(params: {
       { label: "Date", value: dateLong },
       { label: "Arrival window", value: windowLabel },
       { label: "Address", value: property.address },
-      { label: "Price", value: `${priceText} per visit` },
+      { label: "Price", value: priceLine },
     ])}
     ${buttonRow(manageUrl, params.kind === "30day" ? "Manage this visit" : "Reschedule", brand.accent)}
     ${
@@ -183,7 +186,7 @@ export function buildReminderContent(params: {
     `Date:           ${dateLong}`,
     `Arrival window: ${windowLabel}`,
     `Address:        ${property.address}`,
-    `Price:          ${priceText} per visit`,
+    `Price:          ${priceLine}`,
     ``,
     `${params.kind === "30day" ? "Manage this visit" : "Reschedule"}: ${manageUrl}`,
     ...(cardUpdate

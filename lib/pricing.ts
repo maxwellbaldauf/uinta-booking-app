@@ -11,6 +11,9 @@
 export type PricedProperty = {
   service_type: "residential" | "commercial";
   custom_price_cents: number | null;
+  // Ice machines at the property (default 1). Optional so call sites that do
+  // not select it keep their one-machine behaviour.
+  machine_count?: number | null;
 };
 
 export type TierPrices = {
@@ -22,8 +25,16 @@ export function getEffectivePriceCents(
   property: PricedProperty,
   tiers: TierPrices
 ): number {
+  // A custom price is the TOTAL per visit and is never multiplied.
   if (property.custom_price_cents != null) return property.custom_price_cents;
-  return property.service_type === "commercial"
-    ? tiers.commercialPriceCents
-    : tiers.basePriceCents;
+  const perMachine =
+    property.service_type === "commercial"
+      ? tiers.commercialPriceCents
+      : tiers.basePriceCents;
+  return perMachine * machineCountOf(property);
+}
+
+export function machineCountOf(property: { machine_count?: number | null }): number {
+  const n = property.machine_count ?? 1;
+  return Number.isInteger(n) && n >= 1 ? n : 1;
 }

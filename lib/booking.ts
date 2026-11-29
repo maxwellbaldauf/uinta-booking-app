@@ -13,7 +13,7 @@ import {
 import { signBookingContext } from "@/lib/bookingContext";
 import { matchCustomerByEmailOrPhone, normalizePhone, type MatchedCustomer } from "@/lib/customers";
 import { parseHeardAbout, type HeardAboutAnswer } from "@/lib/heardAbout";
-import { getEffectivePriceCents } from "@/lib/pricing";
+import { getEffectivePriceCents, machineCountOf } from "@/lib/pricing";
 import { agreementIsCurrentFor, agreementVersionFor, type AgreementFrequency, type FrequencyLine } from "@/lib/agreement";
 import { acceptanceFields, loadCustomerAgreement } from "@/lib/agreementFrequency";
 import { firstContactError } from "@/lib/contactValidation";
@@ -26,7 +26,7 @@ import {
   stripSawTimesNote,
   type LeadDetails,
 } from "@/lib/leads";
-import { reuseCustomerProperty } from "@/lib/propertyReuse";
+import { findCustomerProperty, reuseCustomerProperty, type CustomerPropertyRow } from "@/lib/propertyReuse";
 import {
   resolveConfirmedSetupIntent,
   setStripeDefaultPaymentMethod,
@@ -38,6 +38,51 @@ import { subscribeToQuotesList } from "@/lib/kit";
 import { syncJobCalendar } from "@/lib/calendarSync";
 
 export class SlotUnavailableError extends Error {}
+
+// Three or more ice machines are not booked online (the customer calls or texts).
+export class MultiMachineError extends Error {}
+
+// Online booking covers 1 or 2 machines: one arrival block per machine.
+export const MAX_ONLINE_MACHINES = 2;
+
+// Untrusted client value -> a machine count of at least 1 (missing / garbage = 1).
+export function parseMachineCount(v: unknown): number {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 99 ? n : 1;
+}
+
+// The machine count a booking is for. A returning customer who already has a property at
+// this address keeps THAT property's stored count (and, below, its stored price); a bare
+// "saw times" lead property carries no real count and is ignored. Otherwise the customer's choice.
+async function resolveMachines(
+  matched: MatchedCustomer | null,
+  address: string,
+  coords: { lat: number; lng: number },
+  requested: unknown
+): Promise<{ machineCount: number; existing: CustomerPropertyRow | null }> {
+  let existing: CustomerPropertyRow | null = null;
+  if (matched) {
+    try {
+      existing = await findCustomerProperty(matched.id, address, coords);
+    } catch (err) {
+      console.error("existing-property lookup failed; using the requested machine count", err);
+    }
+    if (existing && existing.plan_status === "pending" && existing.notes?.startsWith(SAW_TIMES_NOTE)) {
+      existing = null;
+    }
+  }
+  return { machineCount: existing ? machineCountOf(existing) : parseMachineCount(requested), existing };
+}
+
+// Same rule createBookingRecord applies: a verified (email AND phone), non-archived matched
+// customer's grandfathered rate, per machine.
+function verifiedGrandfatheredCents(
+  matched: MatchedCustomer | null,
+  details: { email: string; phone: string }
+): number | null {
+  if (!matched || matched.archived_at != null || matched.grandfathered_price_cents == null) return null;
+  return bothFactorsMatch(matched, details) ? matched.grandfathered_price_cents : null;
+}
 
 // The customer needs to accept the current Service Agreement and the request
 // didn't carry a valid acceptance. Thrown deep in createBookingRecord; the
@@ -77,8 +122,13 @@ export type AvailabilityResult =
   | { status: "geocode_failed" }
   | { status: "out_of_area" }
   | { status: "no_availability" }
+  | { status: "multi_machine" }
   | {
       status: "ok";
+      // The machine count this visit is for (a returning customer's stored count wins) and the
+      // per-visit total it comes to, for display only - the booking re-derives both.
+      machineCount: number;
+      priceCents: number;
       slots: { slotDate: string; arrivalBlock: number; blockLabel: string }[];
       // Present only when the business has a booking horizon set: the month
       // picker's signed context + the month `slots` belongs to + its range.
@@ -109,7 +159,7 @@ export async function checkAvailability(
   serviceType: ServiceType,
   // Asked right before a lead row would actually be written; false (e.g. the
   // per-IP cap) skips the lead save and nothing else — availability is never blocked.
-  opts?: { allowLeadCapture?: () => boolean }
+  opts?: { allowLeadCapture?: () => boolean; machineCount?: unknown }
 ): Promise<AvailabilityResult> {
   const geo = await geocodeAddress(details.address);
 
@@ -123,30 +173,50 @@ export async function checkAvailability(
     return { status: "out_of_area" };
   }
 
+  const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
+  const { machineCount, existing } = await resolveMachines(
+    matched,
+    details.address,
+    { lat: geo.lat, lng: geo.lng },
+    opts?.machineCount
+  );
+  // 3+ machines are booked by phone: nothing is looked up or saved here.
+  if (machineCount > MAX_ONLINE_MACHINES) return { status: "multi_machine" };
+  const blocksNeeded = machineCount;
+
   // Horizon set: open on the first month that has anything (one month of SQL
   // per step, no Route Matrix). Not set: the legacy lookahead window, untouched.
   let monthly: { ctx: string; month: string; minMonth: string; maxMonth: string } | undefined;
   let slots: OfferedSlot[];
   if ((await getBookingHorizon()).months != null) {
-    const first = await getFirstOpenMonth(geo.lat, geo.lng, NEW_BOOKING_BLOCKS);
+    const first = await getFirstOpenMonth(geo.lat, geo.lng, blocksNeeded);
     slots = first?.slots ?? [];
     if (first) {
       monthly = {
-        ctx: signBookingContext({ lat: geo.lat, lng: geo.lng, blocks: NEW_BOOKING_BLOCKS }),
+        ctx: signBookingContext({ lat: geo.lat, lng: geo.lng, blocks: blocksNeeded }),
         month: first.month,
         minMonth: first.minMonth,
         maxMonth: first.maxMonth,
       };
     }
   } else {
-    slots = await getOfferedSlots(geo.lat, geo.lng, NEW_BOOKING_BLOCKS);
+    slots = await getOfferedSlots(geo.lat, geo.lng, blocksNeeded);
   }
   if (slots.length === 0) {
     await saveFlaggedLead(details, geo, { needs_followup: true });
     return { status: "no_availability" };
   }
 
-  const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
+  const tiers = await getSettings();
+  const grandfathered = verifiedGrandfatheredCents(matched, details);
+  const priceCents = existing && matched && bothFactorsMatch(matched, details)
+    ? getEffectivePriceCents(existing, {
+        basePriceCents: tiers.base_price_cents,
+        commercialPriceCents: tiers.commercial_price_cents,
+      })
+    : grandfathered != null
+      ? grandfathered * machineCount
+      : tiers.base_price_cents * machineCount;
 
   // In-area visitor who sees times: keep them as a lead in case they leave.
   // Best effort and time-capped — never blocks or fails the availability check.
@@ -185,6 +255,8 @@ export async function checkAvailability(
 
   return {
     status: "ok",
+    machineCount,
+    priceCents,
     // is_fallback is deliberately dropped here — the customer must see no
     // difference between a route-matched and a fallback date. createBooking
     // re-derives it server-side.
@@ -232,7 +304,6 @@ function bothFactorsMatch(
 // commercial jobs keep their own stored blocks_needed everywhere (portal
 // reschedule, cluster consent, invoices); this guard is for creation only.
 export type ServiceType = "residential";
-const NEW_BOOKING_BLOCKS = 1;
 
 export function isServiceType(v: unknown): v is ServiceType {
   return v === "residential";
@@ -241,6 +312,8 @@ export function isServiceType(v: unknown): v is ServiceType {
 export type CreateBookingInput = {
   details: LeadDetails;
   serviceType: ServiceType;
+  // Ice machines the customer chose (untrusted; a returning customer's stored count wins).
+  machineCount?: number;
   chosenSlot: { slotDate: string; arrivalBlock: number };
   // true = a matched customer chose to reuse the card already on file.
   useExistingCard: boolean;
@@ -288,13 +361,20 @@ export async function createBookingRecord(
     throw new Error("Invalid service type.");
   }
 
-  const blocksNeeded = NEW_BOOKING_BLOCKS;
-
   const geo = await geocodeAddress(details.address);
   if (!geo) throw new Error("Could not verify that address. Please check it and try again.");
   if (!(await isInServiceArea(geo.lat, geo.lng))) {
     throw new Error("That address is outside our service area.");
   }
+
+  const settings = await getSettings();
+  const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
+  const machines = await resolveMachines(matched, details.address, { lat: geo.lat, lng: geo.lng }, input.machineCount);
+  if (machines.machineCount > MAX_ONLINE_MACHINES) {
+    throw new MultiMachineError("We book three or more machines by phone. Please call or text (801) 796-2675.");
+  }
+  const machineCount = machines.machineCount;
+  const blocksNeeded = machineCount;
 
   // Never book past the horizon (or in the past), whatever the client sent.
   if (await dateOutsideHorizon(chosenSlot.slotDate)) {
@@ -311,9 +391,6 @@ export async function createBookingRecord(
   if (!fresh) {
     throw new SlotUnavailableError("That time was just taken. Please choose another.");
   }
-
-  const settings = await getSettings();
-  const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
 
   // --- "how did you hear about us" (first-time bookers only; never overwritten) ---
   // The server decides whether it's required. If it is and the answer is missing
@@ -486,8 +563,9 @@ export async function createBookingRecord(
     matched.email.trim().toLowerCase() === details.email.trim().toLowerCase() &&
     matched.phone != null &&
     matched.phone === normalizePhone(details.phone);
+  // Per machine: a grandfathered customer's new 2-machine property is rate x 2.
   const customPriceCents = grandfatheringVerified
-    ? (matched!.grandfathered_price_cents as number)
+    ? (matched!.grandfathered_price_cents as number) * machineCount
     : null;
 
   // --- property ---
@@ -503,6 +581,7 @@ export async function createBookingRecord(
     service_type: input.serviceType,
     plan_status: "active" as const,
     custom_price_cents: customPriceCents,
+    machine_count: machineCount,
     ...(asPropertyOverride && resolvedCard
       ? {
           payment_method_id: resolvedCard.paymentMethodId,
@@ -624,7 +703,11 @@ export async function createBookingRecord(
       // the property record says, since those all trust quoted_price_cents
       // as the source of truth rather than recomputing live.
       quoted_price_cents: getEffectivePriceCents(
-        { service_type: input.serviceType, custom_price_cents: customPriceCents },
+        // A reused property keeps its stored price and machine count; a new or
+        // converted one is priced from this booking.
+        reused && machines.existing && reused.id === machines.existing.id
+          ? machines.existing
+          : { service_type: input.serviceType, custom_price_cents: customPriceCents, machine_count: machineCount },
         {
           basePriceCents: settings.base_price_cents,
           commercialPriceCents: settings.commercial_price_cents,

@@ -7,6 +7,7 @@ import { ErrorBanner, secondaryButtonStyle } from "@/components/ui/form";
 import { DetailsStep, type BookingDetails } from "./DetailsStep";
 import { AgreementStep } from "./AgreementStep";
 import { HeardAboutStep } from "./HeardAboutStep";
+import { MachinesStep, type MachineChoice } from "./MachinesStep";
 import type { HeardAboutAnswer } from "@/lib/heardAbout";
 import { SlotStep, type OfferedSlotView } from "./SlotStep";
 import { DeadEndNotice, type DeadEndKind } from "./DeadEndNotice";
@@ -18,6 +19,7 @@ const SERVICE_TYPE = "residential" as const;
 
 type Step =
   | "details"
+  | "machines"
   | "source"
   | "agreement"
   | "slots"
@@ -28,6 +30,10 @@ type Step =
 
 type Availability = {
   slots: OfferedSlotView[];
+  // The machine count this visit is for (a returning customer's stored count wins) and the
+  // per-visit total, as the server worked them out.
+  machineCount: number;
+  priceCents: number;
   // Set when the business has a booking horizon: month picker + its signed context.
   monthly?: { ctx: string; month: string; minMonth: string; maxMonth: string };
   matchedCustomer: {
@@ -45,6 +51,9 @@ type Availability = {
 export function BookingFlow({ basePriceCents }: { basePriceCents: number | null }) {
   const [step, setStep] = useState<Step>("details");
   const [details, setDetails] = useState<BookingDetails | null>(null);
+  const [machineChoice, setMachineChoice] = useState<MachineChoice | null>(null);
+  // The server-resolved machine count, for the booking call (the server re-derives it anyway).
+  const machineCountRef = useRef(1);
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [deadEnd, setDeadEnd] = useState<{ kind: DeadEndKind; saved: boolean } | null>(null);
   const [chosen, setChosen] = useState<{ slot: OfferedSlotView; useExistingCard: boolean } | null>(
@@ -69,11 +78,11 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchAvailability = useCallback(async (d: BookingDetails) => {
+  const fetchAvailability = useCallback(async (d: BookingDetails, machineCount: number) => {
     const res = await fetch("/api/booking/availability", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...d, serviceType: SERVICE_TYPE }),
+      body: JSON.stringify({ ...d, serviceType: SERVICE_TYPE, machineCount }),
     });
     return res.json();
   }, []);
@@ -100,18 +109,35 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     [monthlyCtx]
   );
 
-  async function handleDetails(d: BookingDetails) {
+  // Details are collected first; the machine count (which decides the blocks a visit needs)
+  // comes next, and only then are times looked up.
+  function handleDetails(d: BookingDetails) {
     setDetails(d);
+    setError(null);
+    setStep("machines");
+  }
+
+  async function handleMachines(machineCount: 1 | 2) {
+    if (!details) return;
+    const d = details;
+    setMachineChoice(machineCount);
     setBusy(true);
     setError(null);
     try {
-      const data = await fetchAvailability(d);
+      const data = await fetchAvailability(d, machineCount);
       if (data.error) {
         setError(data.error);
         return;
       }
+      if (data.status === "multi_machine") {
+        // A returning customer whose property has 3+ machines on file: booked by phone.
+        setMachineChoice(3);
+        return;
+      }
       if (data.status === "ok") {
         setAvailability({
+          machineCount: data.machineCount,
+          priceCents: data.priceCents,
           slots: data.slots,
           monthly: data.monthly,
           matchedCustomer: data.matchedCustomer,
@@ -143,6 +169,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     payByLinkRef.current = !!availability?.matchedCustomer?.payByLink;
     frequencyRef.current = availability?.matchedCustomer?.agreementFrequency ?? "semi_annual";
     linesRef.current = availability?.matchedCustomer?.agreementLines ?? [];
+    machineCountRef.current = availability?.machineCount ?? 1;
   }, [availability]);
 
   const runCreateBooking = useCallback(
@@ -165,6 +192,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
           iceMakerModel: d.iceMakerModel,
         },
         serviceType: SERVICE_TYPE,
+        machineCount: machineCountRef.current,
         chosenSlot: { slotDate: choice.slot.slotDate, arrivalBlock: choice.slot.arrivalBlock },
         useExistingCard: choice.useExistingCard,
         payment: pay ? { setupIntentId: pay.setupIntentId, stripeCustomerId: pay.stripeCustomerId } : undefined,
@@ -208,9 +236,11 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
 
       // Slot got taken mid-flow — refresh the list and send them back to pick again.
       if (res.slotTaken) {
-        const fresh = await fetchAvailability(d);
+        const fresh = await fetchAvailability(d, machineCountRef.current);
         if (fresh.status === "ok") {
           setAvailability({
+            machineCount: fresh.machineCount,
+            priceCents: fresh.priceCents,
             slots: fresh.slots,
             monthly: fresh.monthly,
             matchedCustomer: fresh.matchedCustomer,
@@ -277,6 +307,22 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     );
   }
 
+  if (step === "machines" && details) {
+    return (
+      <MachinesStep
+        key={machineChoice ?? 0}
+        initial={machineChoice}
+        busy={busy}
+        error={error}
+        onBack={() => {
+          setError(null);
+          setStep("details");
+        }}
+        onContinue={handleMachines}
+      />
+    );
+  }
+
   if (step === "dead_end" && deadEnd && details) {
     return (
       <DeadEndNotice
@@ -293,7 +339,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         onBack={() => {
           setDeadEnd(null);
           setError(null);
-          setStep("details");
+          setStep("machines");
         }}
       />
     );
@@ -349,6 +395,8 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         slots={availability.slots}
         monthly={availability.monthly ? { info: availability.monthly, loadMonth } : undefined}
         basePriceCents={basePriceCents}
+        machineCount={availability.machineCount}
+        priceCents={availability.priceCents}
         matchedCustomer={availability.matchedCustomer}
         busy={busy}
         error={error}

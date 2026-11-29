@@ -23,8 +23,8 @@ type JobRow = {
   quoted_price_cents: number | null;
   access_token: string | null;
   property:
-    | { address: string; customer: Cust | null }
-    | { address: string; customer: Cust | null }[]
+    | { address: string; machine_count: number | null; customer: Cust | null }
+    | { address: string; machine_count: number | null; customer: Cust | null }[]
     | null;
 };
 type Cust = { id: string; full_name: string | null; email: string | null; payment_mode: string | null };
@@ -87,7 +87,7 @@ export async function buildBookingConfirmationEmail(
     .from("jobs")
     .select(
       "id, scheduled_date, arrival_block, blocks_needed, quoted_price_cents, access_token, " +
-        "property:properties(address, customer:customers(id, full_name, email, payment_mode))"
+        "property:properties(address, machine_count, customer:customers(id, full_name, email, payment_mode))"
     )
     .eq("id", jobId)
     .single();
@@ -105,6 +105,8 @@ export async function buildBookingConfirmationEmail(
   const dateLong = formatVisitDate(job.scheduled_date, { withYear: true });
   const priceText = formatUsd(job.quoted_price_cents ?? settings.base_price_cents);
   const address = property?.address ?? "";
+  const machines = property?.machine_count ?? 1;
+  const priceLine = machines > 1 ? `${priceText} per visit (${machines} machines)` : `${priceText} per visit`;
   const name = customer.full_name?.trim() || "there";
 
   const baseUrl = await getAppBaseUrl();
@@ -145,7 +147,7 @@ export async function buildBookingConfirmationEmail(
       { label: "Date", value: dateLong },
       { label: "Arrival window", value: windowLabel },
       { label: "Address", value: address },
-      { label: "Price", value: `${priceText} per visit` },
+      { label: "Price", value: priceLine },
     ])}
     ${buttonRow(manageUrl, "Reschedule", brand.accent)}
     <p style="margin:12px 0 0;color:#5b6470;font-size:13px;">An updated calendar invite is attached. Use your reschedule link any time before the visit.</p>
@@ -181,7 +183,7 @@ export async function buildBookingConfirmationEmail(
     `Date:           ${dateLong}`,
     `Arrival window: ${windowLabel}`,
     `Address:        ${address}`,
-    `Price:          ${priceText} per visit`,
+    `Price:          ${priceLine}`,
     ``,
     `Reschedule: ${manageUrl}`,
     `(Use this link any time before your visit to reschedule or cancel.)`,

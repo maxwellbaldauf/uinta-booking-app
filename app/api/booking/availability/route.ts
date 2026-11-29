@@ -17,9 +17,9 @@ function isNonEmpty(v: unknown): v is string {
 }
 
 export async function POST(req: Request) {
-  let body: Partial<LeadDetails> & { serviceType?: unknown };
+  let body: Partial<LeadDetails> & { serviceType?: unknown; machineCount?: unknown };
   try {
-    body = (await req.json()) as Partial<LeadDetails> & { serviceType?: unknown };
+    body = (await req.json()) as Partial<LeadDetails> & { serviceType?: unknown; machineCount?: unknown };
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
@@ -54,6 +54,7 @@ export async function POST(req: Request) {
     const ip = clientIpFromHeaders(req.headers);
     const result = await checkAvailability(details, body.serviceType, {
       allowLeadCapture: () => allowLeadWrite(ip, "inarea"),
+      machineCount: body.machineCount,
     });
     const saved =
       result.status === "out_of_area" || result.status === "no_availability"

@@ -12,6 +12,8 @@ export function SlotStep({
   slots,
   monthly,
   basePriceCents,
+  machineCount,
+  priceCents,
   matchedCustomer,
   busy,
   error,
@@ -22,6 +24,9 @@ export function SlotStep({
   // Present when the business has a booking horizon (month-at-a-time picker).
   monthly?: { info: MonthlyInfo; loadMonth: (month: string) => Promise<OfferedSlotView[] | null> };
   basePriceCents: number | null;
+  machineCount: number;
+  // The per-visit total the server worked out for this booking (preferred over basePriceCents).
+  priceCents: number | null;
   matchedCustomer: { hasPaymentMethod: boolean; paymentDisplay: string | null } | null;
   busy: boolean;
   error: string | null;
@@ -32,17 +37,22 @@ export function SlotStep({
   const [useExistingCard, setUseExistingCard] = useState(true);
 
   const showCardChoice = !!matchedCustomer?.hasPaymentMethod;
+  const totalCents = priceCents ?? (basePriceCents != null ? basePriceCents * machineCount : null);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
       <div>
         <h1 style={{ fontSize: 22, margin: 0 }}>Choose a time</h1>
         <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
-          {"We'll give you a 90-minute arrival window."}
+          {machineCount > 1
+            ? "We'll give you a 3-hour arrival window."
+            : "We'll give you a 90-minute arrival window."}
         </p>
-        {basePriceCents != null && (
+        {totalCents != null && (
           <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
-            Cleaning is {formatUsdWhole(basePriceCents)} per visit, about an hour.
+            {machineCount > 1
+              ? `Cleaning is ${formatUsdWhole(totalCents)} per visit for ${machineCount} machines, about two hours.`
+              : `Cleaning is ${formatUsdWhole(totalCents)} per visit, about an hour.`}
           </p>
         )}
       </div>

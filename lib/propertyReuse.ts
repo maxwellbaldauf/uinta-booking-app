@@ -17,6 +17,9 @@ export type CustomerPropertyRow = {
   plan_status: string;
   source: string;
   notes: string | null;
+  service_type: "residential" | "commercial";
+  custom_price_cents: number | null;
+  machine_count: number | null;
 };
 
 export async function findCustomerProperty(
@@ -26,7 +29,7 @@ export async function findCustomerProperty(
 ): Promise<CustomerPropertyRow | null> {
   const { data, error } = await businessDb()
     .from("properties")
-    .select("id, address, latitude, longitude, plan_status, source, notes")
+    .select("id, address, latitude, longitude, plan_status, source, notes, service_type, custom_price_cents, machine_count")
     .eq("customer_id", customerId);
   if (error) throw new Error(`property match lookup failed: ${error.message}`);
   return findMatchingProperty((data ?? []) as CustomerPropertyRow[], address, coords);
@@ -45,6 +48,7 @@ export async function reuseCustomerProperty(input: {
   // address are deliberately NOT applied to an existing property.
   fields: Record<string, unknown> & {
     custom_price_cents?: unknown;
+    machine_count?: unknown;
     address?: unknown;
     ice_maker_brand?: string | null;
     ice_maker_model?: string | null;
@@ -52,9 +56,10 @@ export async function reuseCustomerProperty(input: {
 }): Promise<{ id: string } | null> {
   const hit = await findCustomerProperty(input.customerId, input.address, input.coords);
   if (!hit) return null;
-  const { custom_price_cents, address, ice_maker_brand, ice_maker_model, ...refresh } = input.fields;
+  const { custom_price_cents, address, machine_count, ice_maker_brand, ice_maker_model, ...refresh } = input.fields;
   void custom_price_cents;
   void address;
+  void machine_count; // a returning customer keeps the machine count stored on the property
   const { data, error } = await businessDb()
     .from("properties")
     .update({

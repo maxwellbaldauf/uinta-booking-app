@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getSettings, formatUsdWhole } from "@/lib/settings";
 import { NAP, PAGE_UPDATED } from "@/lib/site";
 import { pageMetadata } from "@/lib/seo";
-import { HOME_FAQ } from "@/lib/faq";
+import { HOME_FAQ, multiMachineFaq } from "@/lib/faq";
 import {
   breadcrumbSchema,
   faqPageSchema,
@@ -69,6 +69,8 @@ export default async function HomePage({
     price = null;
   }
 
+  const homeFaq = [multiMachineFaq(priceCents, formatUsdWhole), ...HOME_FAQ];
+
   let cityNames: string[] = [];
   try {
     cityNames = (await getPublishedCityPages()).map((c) => c.name);
@@ -83,7 +85,7 @@ export default async function HomePage({
     }),
     websiteSchema(),
     breadcrumbSchema([{ name: "Home", path: "/" }]),
-    faqPageSchema(HOME_FAQ),
+    faqPageSchema(homeFaq),
     webPageSchema({ path: "/", dateModified: PAGE_UPDATED.home.iso }),
     // Price and duration both live here, DB-sourced, never a literal in this file.
     ...(priceCents != null
@@ -419,8 +421,8 @@ export default async function HomePage({
         <section id="faq" className="mkt-section">
           <h2>Questions People Ask Before They Book</h2>
           <Accordion>
-            {HOME_FAQ.map(({ q, a, link }, i) => (
-              <AccordionItem key={q} summary={q} defaultOpen={i === 0}>
+            {homeFaq.map(({ q, a, link }) => (
+              <AccordionItem key={q} summary={q} defaultOpen={q === HOME_FAQ[0].q}>
                 <p>
                   {a}
                   {link && (
@@ -454,7 +456,11 @@ export default async function HomePage({
                   </p>
                   <p className="mkt-price">
                     {price}
-                    <span>per visit</span>
+                    <span>per machine, per visit</span>
+                  </p>
+                  <p>
+                    More than one machine? Each one is the same flat rate: two
+                    machines are {formatUsdWhole(2 * (priceCents ?? 0))} per visit.
                   </p>
                   <p>Two visits a year, on a machine that cost four figures to install.</p>
                   <div className="mkt-pricing-photos">
@@ -481,7 +487,7 @@ export default async function HomePage({
               </div>
 
               <p>
-                Flat rate. Not a starting price, not an estimate, and not a
+                Flat rate, per machine. Not a starting price, not an estimate, and not a
                 quote that changes when we open the machine. It runs on a
                 six-month schedule — you sign a short agreement, we handle the
                 scheduling, and you can stop any time.
