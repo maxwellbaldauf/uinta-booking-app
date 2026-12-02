@@ -12,6 +12,7 @@ import type { HeardAboutAnswer } from "@/lib/heardAbout";
 import { SlotStep, type OfferedSlotView } from "./SlotStep";
 import { DeadEndNotice, type DeadEndKind } from "./DeadEndNotice";
 import { BookedConfirmation } from "./BookedConfirmation";
+import { formatUsdWhole } from "@/lib/settings";
 import { agreementVersionFor, type AgreementFrequency, type FrequencyLine } from "@/lib/agreement";
 
 // New public bookings are residential, one block - the server enforces the same.
@@ -143,6 +144,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
 
   // Step 1: address + machine count -> open windows.
   async function handleAddress(address: string, machineCount: 1 | 2) {
+    setLeadAsked(false);
     setDetails((prev) => ({ ...prev, address }));
     setMachineChoice(machineCount);
     setBusy(true);
@@ -204,17 +206,25 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
   }
 
   // Consent steps still owed after the contact details, in order, then the card / payment step.
-  function nextAfterContact(a: Availability) {
+  // The submitted details are passed in explicitly: state set in the same tick is not visible to
+  // the closures below yet.
+  function nextAfterContact(a: Availability, d: BookingDetails) {
     if (a.sourceRequired) return setStep("source");
     if (a.agreementRequired) return setStep("agreement");
-    return goToPayment(a);
+    return goToPayment(a, d);
   }
 
-  function goToPayment(a: Availability, d: BookingDetails = details, c: Chosen | null = chosen) {
+  function goToPayment(
+    a: Availability,
+    d: BookingDetails = details,
+    c: Chosen | null = chosen,
+    // Just-given consent / answer, which this render's runCreateBooking can't see yet.
+    fresh?: { agreed?: boolean; answer?: HeardAboutAnswer }
+  ) {
     if (!c) return setStep("slots");
     // One-time payment link customers skip the card step entirely.
     if (a.matchedCustomer?.payByLink) {
-      void runCreateBooking(d, { slot: c.slot, useExistingCard: false }, null);
+      void runCreateBooking(d, { slot: c.slot, useExistingCard: false }, null, fresh?.answer, fresh?.agreed);
       return;
     }
     setStep(a.matchedCustomer?.hasPaymentMethod ? "card" : "payment");
@@ -260,7 +270,14 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         setStep("slots");
         return;
       }
-      nextAfterContact(next);
+      // A returning customer's own rate can differ from the base price shown before their details.
+      // Say so before they go on, and let them re-pick (their window is kept if still open).
+      if (data.priceCents !== availability?.priceCents) {
+        setError(`Your rate for this visit is ${formatUsdWhole(data.priceCents)}, shown above. Choose your time again to continue.`);
+        setStep("slots");
+        return;
+      }
+      nextAfterContact(next, d);
     } catch {
       setError("We couldn't check availability just now. Please try again.");
     } finally {
@@ -281,7 +298,8 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
       choice: Chosen,
       pay: PaymentSetupResult | null,
       // Used when resuming right after the source step, before state has settled.
-      answerOverride?: HeardAboutAnswer
+      answerOverride?: HeardAboutAnswer,
+      agreedOverride?: boolean
     ) => {
       setStep("submitting");
       setError(null);
@@ -299,7 +317,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         chosenSlot: { slotDate: choice.slot.slotDate, arrivalBlock: choice.slot.arrivalBlock },
         useExistingCard: choice.useExistingCard,
         payment: pay ? { setupIntentId: pay.setupIntentId, stripeCustomerId: pay.stripeCustomerId } : undefined,
-        agreement: agreementAccepted
+        agreement: agreementAccepted || agreedOverride
           ? { accepted: true, version: agreementVersionFor(payByLinkRef.current ? "one_time_link" : "card_on_file", frequencyRef.current, linesRef.current) }
           : undefined,
         // The daily-quotes opt-in is no longer offered on /book.
@@ -522,7 +540,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
             return;
           }
           if (availability.agreementRequired) setStep("agreement");
-          else goToPayment(availability);
+          else goToPayment(availability, details, chosen, { answer });
         }}
       />
     );
@@ -543,7 +561,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         onContinue={() => {
           setAgreementAccepted(true);
           setError(null);
-          goToPayment(availability);
+          goToPayment(availability, details, chosen, { agreed: true });
         }}
       />
     );
