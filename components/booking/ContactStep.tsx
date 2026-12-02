@@ -13,7 +13,7 @@ import { validateContact, type ContactFields } from "@/lib/contactValidation";
 import { formatSlotDate, type OfferedSlotView } from "./SlotGrid";
 import type { BookingDetails } from "./AddressStep";
 
-// Second screen of /book, shown right after a window is chosen: who the held window is for.
+// Second screen of /book, shown right after a window is chosen: who the chosen window is for.
 // The address was already given on the first screen; only name, email, phone and the optional
 // ice maker brand / model are asked here.
 export function ContactStep({
@@ -93,10 +93,10 @@ export function ContactStep({
       style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
     >
       <div>
-        <h1 style={{ fontSize: 22, margin: 0 }}>{slot ? "Hold this time" : "Leave your details"}</h1>
+        <h1 style={{ fontSize: 22, margin: 0 }}>{slot ? "Your time" : "Leave your details"}</h1>
         <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
           {slot
-            ? `We're holding ${formatSlotDate(slot.slotDate)}, ${slot.blockLabel} for you. Add your details to keep it.`
+            ? `${formatSlotDate(slot.slotDate)}, ${slot.blockLabel}. Add your details and you're nearly booked. Nothing charged today.`
             : "Add your details and we'll reach out."}
         </p>
       </div>
@@ -150,7 +150,7 @@ export function ContactStep({
           Back
         </button>
         <button type="submit" disabled={!canSubmit} style={{ ...buttonStyle, opacity: canSubmit ? 1 : 0.6 }}>
-          {busy ? (leadCapture ? "Saving…" : "Holding your time…") : leadCapture ? "Save my details" : "Continue"}
+          {busy ? (leadCapture ? "Saving…" : "Checking…") : leadCapture ? "Save my details" : "Book this time"}
         </button>
       </div>
     </form>
