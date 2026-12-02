@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PaymentSetup, type PaymentSetupResult } from "@/components/payment/PaymentSetup";
 import { createBooking, type CreateBookingResponse } from "@/app/book/actions";
-import { ErrorBanner, secondaryButtonStyle } from "@/components/ui/form";
-import { DetailsStep, type BookingDetails, type MachineChoice } from "./DetailsStep";
+import { ErrorBanner, buttonStyle, secondaryButtonStyle } from "@/components/ui/form";
+import { AddressStep, EMPTY_DETAILS, type BookingDetails, type MachineChoice } from "./AddressStep";
+import { ContactStep } from "./ContactStep";
 import { AgreementStep } from "./AgreementStep";
 import { HeardAboutStep } from "./HeardAboutStep";
 import type { HeardAboutAnswer } from "@/lib/heardAbout";
@@ -16,11 +17,15 @@ import { agreementVersionFor, type AgreementFrequency, type FrequencyLine } from
 // New public bookings are residential, one block - the server enforces the same.
 const SERVICE_TYPE = "residential" as const;
 
+// Order: address + machines -> open windows -> (pick one) -> contact details holding that window ->
+// how did you hear (first-timers) -> agreement -> card choice (returning, card on file) -> payment.
 type Step =
-  | "details"
+  | "address"
+  | "slots"
+  | "contact"
   | "source"
   | "agreement"
-  | "slots"
+  | "card"
   | "payment"
   | "submitting"
   | "done"
@@ -34,6 +39,8 @@ type Availability = {
   priceCents: number;
   // Set when the business has a booking horizon: month picker + its signed context.
   monthly?: { ctx: string; month: string; minMonth: string; maxMonth: string };
+  // The three fields below are only known once the contact details are in (the contact step);
+  // before that the customer is anonymous.
   matchedCustomer: {
     hasPaymentMethod: boolean;
     paymentDisplay: string | null;
@@ -46,17 +53,17 @@ type Availability = {
   sourceRequired: boolean;
 };
 
+type Chosen = { slot: OfferedSlotView; useExistingCard: boolean };
+
 export function BookingFlow({ basePriceCents }: { basePriceCents: number | null }) {
-  const [step, setStep] = useState<Step>("details");
-  const [details, setDetails] = useState<BookingDetails | null>(null);
+  const [step, setStep] = useState<Step>("address");
+  const [details, setDetails] = useState<BookingDetails>(EMPTY_DETAILS);
   const [machineChoice, setMachineChoice] = useState<MachineChoice | null>(null);
   // The server-resolved machine count, for the booking call (the server re-derives it anyway).
   const machineCountRef = useRef(1);
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [deadEnd, setDeadEnd] = useState<{ kind: DeadEndKind; saved: boolean } | null>(null);
-  const [chosen, setChosen] = useState<{ slot: OfferedSlotView; useExistingCard: boolean } | null>(
-    null
-  );
+  const [chosen, setChosen] = useState<Chosen | null>(null);
   const [payment, setPayment] = useState<PaymentSetupResult | null>(null);
   // Set true when the customer accepts on the agreement step this session. The
   // server re-derives whether acceptance was required and enforces it.
@@ -70,20 +77,25 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
   const [heardAbout, setHeardAbout] = useState<HeardAboutAnswer | null>(null);
   // True when the server bounced a finished booking back to the source step: on
   // continue, re-submit it (slot and payment are still held) instead of walking
-  // the slot / payment steps again.
+  // the later steps again.
   const [resumeBooking, setResumeBooking] = useState(false);
   const [result, setResult] = useState<CreateBookingResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchAvailability = useCallback(async (d: BookingDetails, machineCount: number) => {
-    const res = await fetch("/api/booking/availability", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...d, serviceType: SERVICE_TYPE, machineCount }),
-    });
-    return res.json();
-  }, []);
+  // One lookup, two shapes: the address alone (first screen, writes nothing) or the full contact
+  // details (contact step: customer match, agreement / source flags, "saw open times" lead).
+  const fetchAvailability = useCallback(
+    async (d: { address: string } & Partial<BookingDetails>, machineCount: number) => {
+      const res = await fetch("/api/booking/availability", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...d, serviceType: SERVICE_TYPE, machineCount }),
+      });
+      return res.json();
+    },
+    []
+  );
 
   // Month-picker fetch: signed context + month, nothing else (no address, no
   // geocoding). Null on any failure; the picker offers a retry.
@@ -107,15 +119,114 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     [monthlyCtx]
   );
 
-  // The details form includes the machine count (which decides the blocks a visit needs);
-  // submitting it looks up times.
-  async function handleDetails(d: BookingDetails, machineCount: 1 | 2) {
-    setDetails(d);
+  function toAvailability(data: {
+    machineCount: number;
+    priceCents: number;
+    slots: OfferedSlotView[];
+    monthly?: Availability["monthly"];
+    matchedCustomer?: Availability["matchedCustomer"];
+    agreementRequired?: boolean;
+    agreementStale?: boolean;
+    sourceRequired?: boolean;
+  }): Availability {
+    return {
+      machineCount: data.machineCount,
+      priceCents: data.priceCents,
+      slots: data.slots,
+      monthly: data.monthly,
+      matchedCustomer: data.matchedCustomer ?? null,
+      agreementRequired: !!data.agreementRequired,
+      agreementStale: !!data.agreementStale,
+      sourceRequired: !!data.sourceRequired,
+    };
+  }
+
+  // Step 1: address + machine count -> open windows.
+  async function handleAddress(address: string, machineCount: 1 | 2) {
+    setDetails((prev) => ({ ...prev, address }));
     setMachineChoice(machineCount);
     setBusy(true);
     setError(null);
     try {
-      const data = await fetchAvailability(d, machineCount);
+      const data = await fetchAvailability({ address }, machineCount);
+      if (data.error) {
+        setError(data.error);
+        return;
+      }
+      if (data.status === "multi_machine") {
+        setMachineChoice(3);
+        return;
+      }
+      if (data.status === "ok") {
+        setAvailability(toAvailability(data));
+        setChosen(null);
+        setStep("slots");
+      } else {
+        setDeadEnd({ kind: data.status as DeadEndKind, saved: !!data.saved });
+        setStep("dead_end");
+      }
+    } catch {
+      setError("We couldn't check availability just now. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const [leadAsked, setLeadAsked] = useState(false);
+
+  // Dead-end lead capture: send the details with the address so the server saves the flagged lead
+  // (and sends the same alert) exactly as before; the dead end then shows its "saved" copy.
+  async function handleLeadCapture(d: BookingDetails) {
+    setDetails(d);
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await fetchAvailability(d, machineChoice === 2 ? 2 : 1);
+      if (data.error) {
+        setError(data.error);
+        return;
+      }
+      setLeadAsked(true);
+      if (data.status === "ok") {
+        // A returning customer's match found times after all: carry on as a normal booking.
+        setAvailability(toAvailability(data));
+        setChosen(null);
+        setDeadEnd(null);
+        setStep("slots");
+        return;
+      }
+      setDeadEnd({ kind: data.status as DeadEndKind, saved: !!data.saved });
+    } catch {
+      setError("We couldn't save your details just now. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Consent steps still owed after the contact details, in order, then the card / payment step.
+  function nextAfterContact(a: Availability) {
+    if (a.sourceRequired) return setStep("source");
+    if (a.agreementRequired) return setStep("agreement");
+    return goToPayment(a);
+  }
+
+  function goToPayment(a: Availability, d: BookingDetails = details, c: Chosen | null = chosen) {
+    if (!c) return setStep("slots");
+    // One-time payment link customers skip the card step entirely.
+    if (a.matchedCustomer?.payByLink) {
+      void runCreateBooking(d, { slot: c.slot, useExistingCard: false }, null);
+      return;
+    }
+    setStep(a.matchedCustomer?.hasPaymentMethod ? "card" : "payment");
+  }
+
+  // Step 3: contact details for the held window -> customer match + agreement / source flags.
+  async function handleContact(d: BookingDetails) {
+    setDetails(d);
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await fetchAvailability(d, availability?.machineCount ?? 1);
       if (data.error) {
         setError(data.error);
         return;
@@ -123,32 +234,33 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
       if (data.status === "multi_machine") {
         // A returning customer whose property has 3+ machines on file: booked by phone.
         setMachineChoice(3);
+        setStep("address");
         return;
       }
-      if (data.status === "ok") {
-        setAvailability({
-          machineCount: data.machineCount,
-          priceCents: data.priceCents,
-          slots: data.slots,
-          monthly: data.monthly,
-          matchedCustomer: data.matchedCustomer,
-          agreementRequired: data.agreementRequired,
-          agreementStale: data.agreementStale,
-          sourceRequired: !!data.sourceRequired,
-        });
-        // Never submit an answer the server isn't asking for (e.g. the email was
-        // changed to an existing customer's).
-        if (!data.sourceRequired) setHeardAbout(null);
-        // Re-check on every details submit — never carry a stale acceptance
-        // (e.g. the email was changed to a different, already-accepted customer).
-        setAgreementAccepted(false);
-        setStep(
-          data.sourceRequired ? "source" : data.agreementRequired ? "agreement" : "slots"
-        );
-      } else {
+      if (data.status !== "ok") {
         setDeadEnd({ kind: data.status as DeadEndKind, saved: !!data.saved });
         setStep("dead_end");
+        return;
       }
+      const next = toAvailability(data);
+      setAvailability(next);
+      // Never submit an answer the server isn't asking for (e.g. the email is an existing
+      // customer's), and never carry a stale acceptance.
+      if (!data.sourceRequired) setHeardAbout(null);
+      setAgreementAccepted(false);
+      // A returning customer's stored machine count wins over what was picked on the first
+      // screen. If it needs more arrival blocks, the held window may not fit: choose again.
+      if (data.machineCount !== availability?.machineCount) {
+        setChosen(null);
+        setError(
+          `Your property is set up for ${data.machineCount} ${
+            data.machineCount === 1 ? "machine" : "machines"
+          }, so the times below are for that. Please choose a time again.`
+        );
+        setStep("slots");
+        return;
+      }
+      nextAfterContact(next);
     } catch {
       setError("We couldn't check availability just now. Please try again.");
     } finally {
@@ -166,7 +278,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
   const runCreateBooking = useCallback(
     async (
       d: BookingDetails,
-      choice: { slot: OfferedSlotView; useExistingCard: boolean },
+      choice: Chosen,
       pay: PaymentSetupResult | null,
       // Used when resuming right after the source step, before state has settled.
       answerOverride?: HeardAboutAnswer
@@ -190,7 +302,8 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         agreement: agreementAccepted
           ? { accepted: true, version: agreementVersionFor(payByLinkRef.current ? "one_time_link" : "card_on_file", frequencyRef.current, linesRef.current) }
           : undefined,
-        quotesOptIn: d.quotesOptIn,
+        // The daily-quotes opt-in is no longer offered on /book.
+        quotesOptIn: false,
         heardAbout: answerOverride ?? heardAbout ?? undefined,
       });
       setResult(res);
@@ -218,28 +331,17 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         return;
       }
 
-      // A contact field failed server validation — only the details step can fix it.
+      // A contact field failed server validation — only the contact step can fix it.
       if (res.contactInvalid) {
         setError(res.error);
-        setStep("details");
+        setStep("contact");
         return;
       }
 
       // Slot got taken mid-flow — refresh the list and send them back to pick again.
       if (res.slotTaken) {
         const fresh = await fetchAvailability(d, machineCountRef.current);
-        if (fresh.status === "ok") {
-          setAvailability({
-            machineCount: fresh.machineCount,
-            priceCents: fresh.priceCents,
-            slots: fresh.slots,
-            monthly: fresh.monthly,
-            matchedCustomer: fresh.matchedCustomer,
-            agreementRequired: fresh.agreementRequired,
-            agreementStale: fresh.agreementStale,
-            sourceRequired: !!fresh.sourceRequired,
-          });
-        }
+        if (fresh.status === "ok") setAvailability(toAvailability(fresh));
         setChosen(null);
         setError(res.error);
         setStep("slots");
@@ -252,12 +354,18 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     [fetchAvailability, agreementAccepted, heardAbout]
   );
 
-  function handleSlotContinue(choice: { slot: OfferedSlotView; useExistingCard: boolean }) {
-    if (!details) return;
-    setChosen(choice);
-    // One-time payment link customers skip the card step entirely.
-    if (choice.useExistingCard || availability?.matchedCustomer?.payByLink) {
-      void runCreateBooking(details, choice, null);
+  function handleSlotContinue(slot: OfferedSlotView) {
+    setChosen({ slot, useExistingCard: false });
+    setError(null);
+    setStep("contact");
+  }
+
+  function handleCardContinue(useExistingCard: boolean) {
+    if (!chosen) return;
+    const c = { slot: chosen.slot, useExistingCard };
+    setChosen(c);
+    if (useExistingCard) {
+      void runCreateBooking(details, c, null);
     } else {
       setStep("payment");
     }
@@ -266,7 +374,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
   const handlePaymentComplete = useCallback(
     async (pr: PaymentSetupResult) => {
       setPayment(pr);
-      if (details && chosen) {
+      if (chosen) {
         await runCreateBooking(details, chosen, pr);
       }
     },
@@ -275,7 +383,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
 
   const paymentRequest = useMemo(
     () =>
-      details
+      details.email
         ? ({
             context: "booking" as const,
             email: details.email,
@@ -286,21 +394,58 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     [details]
   );
 
+  // Where "Back" goes from a given consent / payment step.
+  const consentBefore = (a: Availability): Step => (a.agreementRequired ? "agreement" : a.sourceRequired ? "source" : "contact");
+
   // ---- render ----
-  if (step === "details") {
+  if (step === "address") {
     return (
-      <DetailsStep
-        initial={details ?? undefined}
+      <AddressStep
+        initialAddress={details.address || undefined}
         busy={busy}
         error={error}
         machineChoice={machineChoice}
         onMachineChoice={setMachineChoice}
-        onSubmit={handleDetails}
+        basePriceCents={basePriceCents}
+        onSubmit={handleAddress}
       />
     );
   }
 
-  if (step === "dead_end" && deadEnd && details) {
+  // Out of area / no openings, details not saved yet (the visitor hasn't given any at this point):
+  // ask for them here, then the same availability call saves the flagged lead as it always did.
+  if (step === "dead_end" && deadEnd && !deadEnd.saved && (deadEnd.kind === "out_of_area" || deadEnd.kind === "no_availability") && !leadAsked) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+        <DeadEndNotice
+          kind={deadEnd.kind}
+          saved={false}
+          details={{ name: "", email: "", phone: "", address: details.address, brand: "", model: "" }}
+          onBack={() => {
+            setDeadEnd(null);
+            setError(null);
+            setStep("address");
+          }}
+          bare
+        />
+        <ContactStep
+          leadCapture
+          initial={details}
+          busy={busy}
+          error={error}
+          onBack={(current) => {
+            setDetails(current);
+            setDeadEnd(null);
+            setError(null);
+            setStep("address");
+          }}
+          onSubmit={handleLeadCapture}
+        />
+      </div>
+    );
+  }
+
+  if (step === "dead_end" && deadEnd) {
     return (
       <DeadEndNotice
         kind={deadEnd.kind}
@@ -316,8 +461,45 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         onBack={() => {
           setDeadEnd(null);
           setError(null);
-          setStep("details");
+          setStep("address");
         }}
+      />
+    );
+  }
+
+  if (step === "slots" && availability) {
+    return (
+      <SlotStep
+        slots={availability.slots}
+        monthly={availability.monthly ? { info: availability.monthly, loadMonth } : undefined}
+        basePriceCents={basePriceCents}
+        machineCount={availability.machineCount}
+        priceCents={availability.priceCents}
+        initialSelected={chosen?.slot ?? null}
+        busy={busy}
+        error={error}
+        onBack={() => {
+          setError(null);
+          setStep("address");
+        }}
+        onContinue={handleSlotContinue}
+      />
+    );
+  }
+
+  if (step === "contact" && availability && chosen) {
+    return (
+      <ContactStep
+        slot={chosen.slot}
+        initial={details}
+        busy={busy}
+        error={error}
+        onBack={(current) => {
+          setDetails(current);
+          setError(null);
+          setStep("slots");
+        }}
+        onSubmit={handleContact}
       />
     );
   }
@@ -329,17 +511,18 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         error={error}
         onBack={() => {
           setError(null);
-          setStep("details");
+          setStep("contact");
         }}
         onContinue={(answer) => {
           setHeardAbout(answer);
           setError(null);
-          if (resumeBooking && details && chosen) {
+          if (resumeBooking && chosen) {
             setResumeBooking(false);
             void runCreateBooking(details, chosen, payment, answer);
             return;
           }
-          setStep(availability.agreementRequired ? "agreement" : "slots");
+          if (availability.agreementRequired) setStep("agreement");
+          else goToPayment(availability);
         }}
       />
     );
@@ -355,44 +538,39 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         error={error}
         onBack={() => {
           setError(null);
-          setStep(availability.sourceRequired ? "source" : "details");
+          setStep(availability.sourceRequired ? "source" : "contact");
         }}
         onContinue={() => {
           setAgreementAccepted(true);
           setError(null);
-          setStep("slots");
+          goToPayment(availability);
         }}
       />
     );
   }
 
-  if (step === "slots" && availability) {
+  if (step === "card" && availability && chosen) {
     return (
-      <SlotStep
-        slots={availability.slots}
-        monthly={availability.monthly ? { info: availability.monthly, loadMonth } : undefined}
-        basePriceCents={basePriceCents}
-        machineCount={availability.machineCount}
-        priceCents={availability.priceCents}
-        matchedCustomer={availability.matchedCustomer}
-        busy={busy}
+      <CardChoice
+        paymentDisplay={availability.matchedCustomer?.paymentDisplay ?? null}
         error={error}
         onBack={() => {
           setError(null);
-          setStep("details");
+          setStep(consentBefore(availability));
         }}
-        onContinue={handleSlotContinue}
+        onContinue={handleCardContinue}
       />
     );
   }
 
-  if (step === "payment" && details && paymentRequest) {
+  if (step === "payment" && paymentRequest && availability) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
         <h1 style={{ fontSize: 22, margin: 0 }}>Payment</h1>
         <p style={{ color: "var(--color-fg-muted)", margin: 0 }}>
           We charge your card after each visit — nothing now.
         </p>
+        {error && <ErrorBanner>{error}</ErrorBanner>}
         <PaymentSetup
           request={paymentRequest}
           onComplete={handlePaymentComplete}
@@ -403,7 +581,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
           type="button"
           onClick={() => {
             setError(null);
-            setStep("slots");
+            setStep(availability.matchedCustomer?.hasPaymentMethod ? "card" : consentBefore(availability));
           }}
           style={{ ...secondaryButtonStyle, width: "auto" }}
         >
@@ -417,7 +595,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     return <p style={{ color: "var(--color-fg-muted)" }}>Booking your visit…</p>;
   }
 
-  if (step === "done" && result?.ok && details) {
+  if (step === "done" && result?.ok) {
     return (
       <BookedConfirmation
         scheduledDate={result.booking.scheduledDate}
@@ -429,4 +607,60 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
   }
 
   return <ErrorBanner>Something went wrong. Please refresh and start over.</ErrorBanner>;
+}
+
+// A returning customer with a card on file: use it, or a different one for this property.
+// (Moved here from the slot step, now that the customer is only identified after a window is chosen.)
+function CardChoice({
+  paymentDisplay,
+  error,
+  onBack,
+  onContinue,
+}: {
+  paymentDisplay: string | null;
+  error: string | null;
+  onBack: () => void;
+  onContinue: (useExistingCard: boolean) => void;
+}) {
+  const [useExisting, setUseExisting] = useState(true);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+      <h1 style={{ fontSize: 22, margin: 0 }}>Payment</h1>
+      <p style={{ color: "var(--color-fg-muted)", margin: 0 }}>
+        We charge your card after each visit — nothing now.
+      </p>
+      <div
+        style={{
+          border: "1px solid var(--color-border)",
+          borderRadius: "var(--radius)",
+          padding: "var(--space-3)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "var(--space-2)",
+        }}
+      >
+        <label htmlFor="card-existing" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+          <input id="card-existing" type="radio" name="card-choice" checked={useExisting} onChange={() => setUseExisting(true)} />
+          Use my card on file {paymentDisplay ? `(${paymentDisplay})` : ""}
+        </label>
+        <label htmlFor="card-different" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+          <input id="card-different" type="radio" name="card-choice" checked={!useExisting} onChange={() => setUseExisting(false)} />
+          Use a different card for this property
+        </label>
+      </div>
+      {error && <ErrorBanner>{error}</ErrorBanner>}
+      <div style={{ display: "flex", gap: "var(--space-2)" }}>
+        <button
+          type="button"
+          onClick={onBack}
+          style={{ ...secondaryButtonStyle, width: "auto", flex: "0 0 auto", padding: "14px 16px" }}
+        >
+          Back
+        </button>
+        <button type="button" onClick={() => onContinue(useExisting)} style={buttonStyle}>
+          {useExisting ? "Book this time" : "Continue to payment"}
+        </button>
+      </div>
+    </div>
+  );
 }

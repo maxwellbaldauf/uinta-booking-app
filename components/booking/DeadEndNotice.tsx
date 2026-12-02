@@ -36,11 +36,14 @@ export function DeadEndNotice({
   saved,
   details,
   onBack,
+  bare,
 }: {
   kind: DeadEndKind;
   saved: boolean;
   details: { name: string; email: string; phone: string; address: string; brand: string; model: string };
   onBack: () => void;
+  // Just the heading and message: a form follows, so no "send us a message" / edit links.
+  bare?: boolean;
 }) {
   const copy = COPY[kind];
   // The details travel to /contact through sessionStorage (written on click,
@@ -61,9 +64,14 @@ export function DeadEndNotice({
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
       <h1 style={{ fontSize: 22, margin: 0 }}>{copy.title}</h1>
       <p style={{ color: "var(--color-fg-muted)", margin: 0, lineHeight: 1.6 }}>
-        {copy.body(saved)}
+        {bare
+          ? kind === "out_of_area"
+            ? "Your address is outside our current service area. Leave your details below and we'll reach out if that changes."
+            : "We don't have an open arrival window right now. Leave your details below and we'll reach out to get you booked."
+          : copy.body(saved)}
       </p>
 
+      {!bare && (<>
       <Link
         href="/contact"
         onClick={handleContactClick}
@@ -87,6 +95,7 @@ export function DeadEndNotice({
       >
         ← Edit my details
       </button>
+      </>)}
     </div>
   );
 }

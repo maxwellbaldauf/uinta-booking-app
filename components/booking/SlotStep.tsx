@@ -14,7 +14,7 @@ export function SlotStep({
   basePriceCents,
   machineCount,
   priceCents,
-  matchedCustomer,
+  initialSelected,
   busy,
   error,
   onBack,
@@ -27,16 +27,15 @@ export function SlotStep({
   machineCount: number;
   // The per-visit total the server worked out for this booking (preferred over basePriceCents).
   priceCents: number | null;
-  matchedCustomer: { hasPaymentMethod: boolean; paymentDisplay: string | null } | null;
+  // The window picked before (coming back from the contact step) stays selected.
+  initialSelected?: OfferedSlotView | null;
   busy: boolean;
   error: string | null;
   onBack: () => void;
-  onContinue: (choice: { slot: OfferedSlotView; useExistingCard: boolean }) => void;
+  onContinue: (slot: OfferedSlotView) => void;
 }) {
-  const [selected, setSelected] = useState<OfferedSlotView | null>(null);
-  const [useExistingCard, setUseExistingCard] = useState(true);
+  const [selected, setSelected] = useState<OfferedSlotView | null>(initialSelected ?? null);
 
-  const showCardChoice = !!matchedCustomer?.hasPaymentMethod;
   const totalCents = priceCents ?? (basePriceCents != null ? basePriceCents * machineCount : null);
 
   return (
@@ -69,30 +68,6 @@ export function SlotStep({
         <SlotGrid slots={slots} selected={selected} onSelect={setSelected} />
       )}
 
-      {showCardChoice && selected && (
-        <div
-          style={{
-            border: "1px solid var(--color-border)",
-            borderRadius: "var(--radius)",
-            padding: "var(--space-3)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "var(--space-2)",
-          }}
-        >
-          <span style={{ fontSize: 13, color: "var(--color-fg-muted)" }}>Payment</span>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-            <input type="radio" checked={useExistingCard} onChange={() => setUseExistingCard(true)} />
-            Use my card on file{" "}
-            {matchedCustomer?.paymentDisplay ? `(${matchedCustomer.paymentDisplay})` : ""}
-          </label>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-            <input type="radio" checked={!useExistingCard} onChange={() => setUseExistingCard(false)} />
-            Use a different card for this property
-          </label>
-        </div>
-      )}
-
       {error && <ErrorBanner>{error}</ErrorBanner>}
 
       <div style={{ display: "flex", gap: "var(--space-2)" }}>
@@ -106,17 +81,10 @@ export function SlotStep({
         <button
           type="button"
           disabled={!selected || busy}
-          onClick={() =>
-            selected &&
-            onContinue({ slot: selected, useExistingCard: showCardChoice ? useExistingCard : false })
-          }
+          onClick={() => selected && onContinue(selected)}
           style={{ ...buttonStyle, opacity: !selected || busy ? 0.6 : 1 }}
         >
-          {busy
-            ? "Working…"
-            : showCardChoice && useExistingCard
-            ? "Book this time"
-            : "Continue to payment"}
+          {busy ? "Working…" : "Continue"}
         </button>
       </div>
     </div>
