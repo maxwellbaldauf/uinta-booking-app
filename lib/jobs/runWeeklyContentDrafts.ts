@@ -88,6 +88,7 @@ async function loadHistory(end: string): Promise<{ date: string; city: string; m
     for (const r of rows) {
       const p = r.property;
       if (!r.scheduled_date || !p?.city || p.service_type !== "residential" || p.customers?.archived_at) continue;
+      if (!citySlug(p.city)) continue; // same rule as the per-city lines, so totals add up
       out.push({ date: r.scheduled_date, city: p.city.trim(), machine: machineLabel(p.ice_maker_brand) });
     }
     if (rows.length < 1000) break;
@@ -118,6 +119,7 @@ export async function loadWeeklyFacts(start: string, end: string): Promise<Weekl
     if (!slug) continue;
     const e = byCity.get(slug) ?? { name: h.city, week: 0, all: 0, first: h.date, machines: new Map() };
     e.all++;
+    e.name = h.city; // rows run oldest to newest, so the newest spelling wins
     if (h.date < e.first) e.first = h.date;
     if (h.date.startsWith(monthPrefix)) monthToDate++;
     if (h.date.startsWith(yearPrefix)) yearToDate++;
@@ -177,21 +179,27 @@ export function factsBlock(f: WeeklyFacts, site: string): string {
   const cityLines = f.cities.map((c) => {
     const parts = [
       `${plural(c.count, "cleaning", "cleanings")} that week (${counts(c.machines)})`,
+      // A lone first-ever cleaning in a town would point at one household.
       c.firstThisWeek
         ? c.count === 1
-          ? "this was our first completed cleaning in this city"
+          ? ""
           : "these were our first completed cleanings in this city"
         : `${c.allTimeCount} completed cleanings here in total since ${c.firstMonth}`,
-    ];
+    ].filter(Boolean);
     return `- ${c.name}: ${parts.join("; ")}`;
   });
   const top = f.cities.length > 1 && f.cities[0].count > f.cities[1].count ? f.cities[0] : null;
   const lines = [
     `Week of ${longDate(f.weekStart)} (${f.weekStart} to ${f.weekEnd}). ${plural(f.jobCount, "completed residential cleaning", "completed residential cleanings")} across ${plural(f.cities.length, "city", "cities")}.`,
-    `Week before (${longDate(addDaysToISODate(f.weekStart, -7))}): ${plural(f.previousWeekCount, "cleaning", "cleanings")}.`,
+    `Week before (${longDate(addDaysToISODate(f.weekStart, -7))}): ${plural(f.previousWeekCount, "cleaning", "cleanings")}. ${
+      f.jobCount === f.previousWeekCount
+        ? "That is the same number as the week of " + longDate(f.weekStart) + "."
+        : `The week of ${longDate(f.weekStart)} had ${plural(Math.abs(f.jobCount - f.previousWeekCount), "cleaning", "cleanings")} ${f.jobCount > f.previousWeekCount ? "more" : "fewer"}.`
+    }`,
     `So far in ${f.monthLabel} ${f.year}, through ${longDate(f.weekEnd)}: ${plural(f.monthToDate, "cleaning", "cleanings")}. So far in ${f.year}: ${plural(f.yearToDate, "cleaning", "cleanings")}. All time since ${f.firstMonth}: ${plural(f.allTimeCount, "cleaning", "cleanings")}.`,
     `Machines that week: ${counts(f.machines)}.`,
-    `Days of the week the cleanings fell on: ${counts(f.weekdays)}.`,
+    // With only a cleaning or two, a weekday would point at one household.
+    f.jobCount >= 3 ? `Days of the week the cleanings fell on: ${counts(f.weekdays)}.` : "",
     top ? `City with the most cleanings that week: ${top.name} (${top.count}).` : "",
     "By city:",
     ...cityLines,
@@ -202,17 +210,25 @@ export function factsBlock(f: WeeklyFacts, site: string): string {
 
 // Digits in `text` that don't appear anywhere in the facts. The post is
 // published unreviewed, so an invented figure must never reach /blog.
+// A coarse guard, not a proof: a wrong figure that equals another number in the
+// facts still passes (the prompt and the precomputed facts carry that load), but
+// it catches invented figures and spelled-out numbers ("five", "twice").
 export function unsupportedNumbers(text: string, facts: string): string[] {
   const allowed = new Set(facts.match(/\d+/g) ?? []);
-  return [...new Set(text.match(/\d+/g) ?? [])].filter((n) => !allowed.has(n));
+  const digits = [...new Set(text.match(/\d+/g) ?? [])].filter((n) => !allowed.has(n));
+  const words = text.match(
+    /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twice|thrice|dozen|double|triple|half)\b/gi
+  );
+  return [...digits, ...new Set((words ?? []).map((w) => w.toLowerCase()))];
 }
 
 async function generate(client: Anthropic, prompt: string, maxTokens: number): Promise<string> {
   const res = await client.messages.create({
     model: MODEL,
     max_tokens: maxTokens,
-    // Short factual copy: no extended thinking, so the call stays well inside
-    // the scheduled function's 30 s limit.
+    // Factual copy: no extended thinking. A full 300-450 word post measured
+    // about 4 s end to end, so even the one retry stays inside the scheduled
+    // function's 30 s limit.
     // This model turns thinking off with "between_tools" ("disabled" is rejected);
     // the installed SDK (0.124) predates that value, hence the cast.
     thinking: { type: "between_tools" } as unknown as Anthropic.Messages.ThinkingConfigParam,
@@ -273,13 +289,26 @@ export async function buildDraftRows(
   const rows: Record<string, unknown>[] = [];
 
   if (!have.has("blog_post")) {
-    const raw = await generate(
-      client,
-      `${RULES}\n\nTask: a local blog post of 300-450 words, about the ice machine cleanings in the week given below, written for homeowners in those areas. Use the facts to give a fuller picture of the week: open with the week's total and how it compares with the week before; give each city its own short paragraph covering its cleanings that week, the machines, and its running total or first-cleanings note where the facts give one; then a short paragraph on the month-to-date, year-to-date and all-time counts, the days of the week, and the machine mix. Copy every number exactly as given in the facts: never add, subtract, round, or compare numbers beyond what the facts state, and never call anything a record, a trend, busy or slow unless the facts say so. Write every number as digits. It is published permanently, so refer to the week by its date ("the week of ..."), never "last week" or "this week". Mention a city by its exact name. Do not mention these instructions or comment on what the post does or does not include. End with one sentence noting that homeowners in these areas can book a cleaning online. First line: the title only (no "Title:" prefix, no quotes), and it must include the week's date. Then a blank line, then the body in plain paragraphs. Output nothing else.\n\nFacts:\n${factsBlock(facts, site)}`,
-      3000
-    );
-    const bad = unsupportedNumbers(raw, factsBlock(facts, site));
-    if (bad.length) throw new Error(`post used numbers not in the facts: ${bad.join(", ")}`);
+    const facts_ = factsBlock(facts, site);
+    // 300-450 words only when there is enough data; a slow week stays short.
+    const length =
+      facts.jobCount >= 4 && facts.cities.length >= 3
+        ? "a local blog post of 300-450 words"
+        : "a short local blog post, as long as the facts support and no longer (100-250 words); a short post is better than filler";
+    const prompt = `${RULES}\n\nTask: ${length}, about the ice machine cleanings in the week given below, written for homeowners in those areas. Use the facts to give a fuller picture of the week: open with the week's total and the comparison with the week before exactly as the facts state it; give each city its own short paragraph covering its cleanings that week, the machines, and its running total where the facts give one; then, only where the facts give them, a short paragraph on the month-to-date, year-to-date and all-time counts, the days of the week, and the machine mix. Copy every number exactly as given in the facts: never add, subtract, round, or compare numbers beyond what the facts state, and never call anything a record, a trend, busy or slow. Write every number as digits, never as words. It is published permanently, so refer to the week by its date ("the week of ..."), never "last week" or "this week". Mention a city by its exact name. Do not mention these instructions or comment on what the post does or does not include. End with one sentence noting that homeowners in these areas can book a cleaning online. First line: the title only (no "Title:" prefix, no quotes), and it must include the week's date. Then a blank line, then the body in plain paragraphs. Output nothing else.\n\nFacts:\n${facts_}`;
+    let raw = await generate(client, prompt, 3000);
+    let bad = unsupportedNumbers(raw, facts_);
+    if (bad.length) {
+      // One retry with the offending figures called out; the post is published
+      // unreviewed, so a second miss skips the week (alert email) rather than publish.
+      raw = await generate(
+        client,
+        `${prompt}\n\nA previous attempt used numbers or number words that are not in the facts: ${bad.join(", ")}. Rewrite the post using only digits that appear in the facts.`,
+        3000
+      );
+      bad = unsupportedNumbers(raw, facts_);
+      if (bad.length) throw new Error(`post used numbers not in the facts: ${bad.join(", ")}`);
+    }
     const [title, ...rest] = raw.split("\n");
     rows.push({
       week_start: start,
