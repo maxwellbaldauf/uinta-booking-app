@@ -46,8 +46,12 @@ export function Field({
   hint,
   error,
   errorId,
+  htmlFor,
 }: {
   label: string;
+  // The id of the control this label is for (the wrapping <label> already ties them; this makes
+  // the association explicit for assistive tech and tests).
+  htmlFor?: string;
   children: React.ReactNode;
   hint?: string;
   // When set, rendered outside the <label> (so it isn't part of the input's
@@ -57,7 +61,7 @@ export function Field({
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <label htmlFor={htmlFor} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <span style={{ fontSize: 13, color: "var(--color-fg-muted)" }}>{label}</span>
         {children}
         {hint && (

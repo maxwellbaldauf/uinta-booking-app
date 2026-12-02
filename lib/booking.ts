@@ -167,6 +167,77 @@ export type AvailabilityResult =
       leadCaptured?: boolean;
     };
 
+type MonthlyContext = { ctx: string; month: string; minMonth: string; maxMonth: string };
+
+// Horizon set: open on the first month that has anything (one month of SQL per
+// step, no Route Matrix). Not set: the legacy lookahead window, untouched.
+async function lookupOpenSlots(
+  geo: { lat: number; lng: number },
+  blocksNeeded: number
+): Promise<{ slots: OfferedSlot[]; monthly?: MonthlyContext }> {
+  if ((await getBookingHorizon()).months != null) {
+    const first = await getFirstOpenMonth(geo.lat, geo.lng, blocksNeeded);
+    return {
+      slots: first?.slots ?? [],
+      monthly: first
+        ? {
+            ctx: signBookingContext({ lat: geo.lat, lng: geo.lng, blocks: blocksNeeded }),
+            month: first.month,
+            minMonth: first.minMonth,
+            maxMonth: first.maxMonth,
+          }
+        : undefined,
+    };
+  }
+  return { slots: await getOfferedSlots(geo.lat, geo.lng, blocksNeeded) };
+}
+
+export type AnonymousAvailabilityResult =
+  | { status: "geocode_failed" }
+  | { status: "out_of_area" }
+  | { status: "no_availability" }
+  | { status: "multi_machine" }
+  | {
+      status: "ok";
+      machineCount: number;
+      // Base price x machines. A returning customer's stored count / grandfathered rate is only
+      // known once they give their contact details, so the contact step re-derives both.
+      priceCents: number;
+      slots: { slotDate: string; arrivalBlock: number; blockLabel: string }[];
+      monthly?: MonthlyContext;
+    };
+
+// First screen of /book: the address and machine count alone. Geocode, service-area check and
+// open-window lookup, and nothing else - no customer match, no lead saved (there is no contact yet;
+// the "saw open times" lead is captured when the contact details come in, via checkAvailability).
+export async function checkAnonymousAvailability(
+  address: string,
+  requestedMachines: unknown
+): Promise<AnonymousAvailabilityResult> {
+  const geo = await geocodeAddress(address);
+  if (!geo) return { status: "geocode_failed" };
+  if (!(await isInServiceArea(geo.lat, geo.lng))) return { status: "out_of_area" };
+
+  const machineCount = parseMachineCount(requestedMachines);
+  if (machineCount > MAX_ONLINE_MACHINES) return { status: "multi_machine" };
+
+  const { slots, monthly } = await lookupOpenSlots(geo, machineCount);
+  if (slots.length === 0) return { status: "no_availability" };
+
+  const tiers = await getSettings();
+  return {
+    status: "ok",
+    machineCount,
+    priceCents: tiers.base_price_cents * machineCount,
+    slots: slots.map((s) => ({
+      slotDate: s.slotDate,
+      arrivalBlock: s.arrivalBlock,
+      blockLabel: s.blockLabel,
+    })),
+    ...(monthly ? { monthly } : {}),
+  };
+}
+
 export async function checkAvailability(
   details: LeadDetails,
   serviceType: ServiceType,
@@ -197,24 +268,7 @@ export async function checkAvailability(
   if (machineCount > MAX_ONLINE_MACHINES) return { status: "multi_machine" };
   const blocksNeeded = machineCount;
 
-  // Horizon set: open on the first month that has anything (one month of SQL
-  // per step, no Route Matrix). Not set: the legacy lookahead window, untouched.
-  let monthly: { ctx: string; month: string; minMonth: string; maxMonth: string } | undefined;
-  let slots: OfferedSlot[];
-  if ((await getBookingHorizon()).months != null) {
-    const first = await getFirstOpenMonth(geo.lat, geo.lng, blocksNeeded);
-    slots = first?.slots ?? [];
-    if (first) {
-      monthly = {
-        ctx: signBookingContext({ lat: geo.lat, lng: geo.lng, blocks: blocksNeeded }),
-        month: first.month,
-        minMonth: first.minMonth,
-        maxMonth: first.maxMonth,
-      };
-    }
-  } else {
-    slots = await getOfferedSlots(geo.lat, geo.lng, blocksNeeded);
-  }
+  const { slots, monthly } = await lookupOpenSlots(geo, blocksNeeded);
   if (slots.length === 0) {
     await saveFlaggedLead(details, geo, { needs_followup: true });
     return { status: "no_availability" };
