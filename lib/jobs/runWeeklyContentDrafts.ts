@@ -1,5 +1,6 @@
 // Weekly content drafts — called from netlify/functions/weekly-content-drafts.mts.
-// Reads LAST week's real completed jobs and PUBLISHES a short local blog post:
+// Reads LAST week's real completed jobs and PUBLISHES a local blog post built from our own job records (counts by city, machine mix,
+// day of week, running month/year/all-time and per-city totals, week-over-week):
 // the row is saved to content_drafts (migration 036, owned by uinta-field-app) as
 // status 'posted' and appears at /blog within the hour (lib/blogPosts.ts). One per
 // week, never overwritten. (Google Business Profile posts are made daily, per city,
@@ -9,7 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { businessDb, businessTz, getBusiness } from "../tenant/business";
 import { todayISODate, addDaysToISODate } from "../time/zone";
-import { citySlug, longDate, machineLabel } from "../cityFacts";
+import { citySlug, longDate, machineLabel, monthLabel } from "../cityFacts";
 
 const MODEL = "claude-sonnet-5-5";
 
@@ -23,11 +24,32 @@ type Row = {
   } | null;
 };
 
+type Count = { label: string; count: number };
+
+export type CityFacts = {
+  name: string;
+  slug: string;
+  count: number; // cleanings last week
+  machines: Count[]; // machine labels last week, with counts
+  allTimeCount: number; // every completed cleaning here, up to the end of the week
+  firstMonth: string; // month of the first one ("October 2026")
+  firstThisWeek: boolean; // the first cleaning(s) we ever did here were this week
+};
+
 export type WeeklyFacts = {
   weekStart: string;
   weekEnd: string;
   jobCount: number;
-  cities: { name: string; slug: string; count: number; machines: string[] }[];
+  cities: CityFacts[];
+  machines: Count[]; // all machine labels last week
+  weekdays: Count[]; // cleanings by day of the week, overall (never per city)
+  previousWeekCount: number; // the week before
+  monthLabel: string; // month the week ends in, e.g. "November"
+  monthToDate: number; // cleanings so far that month, through the end of the week
+  year: number;
+  yearToDate: number;
+  allTimeCount: number;
+  firstMonth: string; // month of our first recorded cleaning
 };
 
 // Monday..Sunday of the most recent fully finished week, in the business's tz.
@@ -37,38 +59,106 @@ export function lastWeekRange(today: string): { start: string; end: string } {
   return { start: addDaysToISODate(thisMonday, -7), end: addDaysToISODate(thisMonday, -1) };
 }
 
-export async function loadWeeklyFacts(start: string, end: string): Promise<WeeklyFacts> {
-  const { data, error } = await businessDb()
-    .from("jobs")
-    .select(
-      "scheduled_date, property:properties!inner(city, service_type, ice_maker_brand, customers(archived_at))"
-    )
-    .in("status", ["completed", "charged"])
-    .eq("is_fee_charge", false)
-    .gte("scheduled_date", start)
-    .lte("scheduled_date", end);
-  if (error) throw new Error(`weekly drafts query failed: ${error.message}`);
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-  const byCity = new Map<string, { name: string; count: number; machines: Set<string> }>();
-  let jobCount = 0;
-  for (const r of (data ?? []) as unknown as Row[]) {
-    const p = r.property;
-    if (!p?.city || p.service_type !== "residential" || p.customers?.archived_at) continue;
-    const slug = citySlug(p.city);
-    if (!slug) continue;
-    const e = byCity.get(slug) ?? { name: p.city.trim(), count: 0, machines: new Set<string>() };
-    e.count++;
-    e.machines.add(machineLabel(p.ice_maker_brand));
-    byCity.set(slug, e);
-    jobCount++;
+function tally(map: Map<string, number>): Count[] {
+  return [...map.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+// All completed residential cleanings up to `end` (archived customers excluded,
+// like every other public page), paged because the API caps a response at 1000.
+async function loadHistory(end: string): Promise<{ date: string; city: string; machine: string }[]> {
+  const out: { date: string; city: string; machine: string }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await businessDb()
+      .from("jobs")
+      .select(
+        "scheduled_date, property:properties!inner(city, service_type, ice_maker_brand, customers(archived_at))"
+      )
+      .in("status", ["completed", "charged"])
+      .eq("is_fee_charge", false)
+      .lte("scheduled_date", end)
+      .order("scheduled_date", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + 999);
+    if (error) throw new Error(`weekly drafts query failed: ${error.message}`);
+    const rows = (data ?? []) as unknown as Row[];
+    for (const r of rows) {
+      const p = r.property;
+      if (!r.scheduled_date || !p?.city || p.service_type !== "residential" || p.customers?.archived_at) continue;
+      out.push({ date: r.scheduled_date, city: p.city.trim(), machine: machineLabel(p.ice_maker_brand) });
+    }
+    if (rows.length < 1000) break;
   }
+  return out;
+}
+
+export async function loadWeeklyFacts(start: string, end: string): Promise<WeeklyFacts> {
+  const history = await loadHistory(end);
+  const prevStart = addDaysToISODate(start, -7);
+  const prevEnd = addDaysToISODate(start, -1);
+  const monthPrefix = end.slice(0, 7);
+  const yearPrefix = end.slice(0, 4);
+
+  const byCity = new Map<
+    string,
+    { name: string; week: number; all: number; first: string; machines: Map<string, number> }
+  >();
+  const machines = new Map<string, number>();
+  const weekdays = new Map<string, number>();
+  let jobCount = 0;
+  let previousWeekCount = 0;
+  let monthToDate = 0;
+  let yearToDate = 0;
+
+  for (const h of history) {
+    const slug = citySlug(h.city);
+    if (!slug) continue;
+    const e = byCity.get(slug) ?? { name: h.city, week: 0, all: 0, first: h.date, machines: new Map() };
+    e.all++;
+    if (h.date < e.first) e.first = h.date;
+    if (h.date.startsWith(monthPrefix)) monthToDate++;
+    if (h.date.startsWith(yearPrefix)) yearToDate++;
+    if (h.date >= prevStart && h.date <= prevEnd) previousWeekCount++;
+    if (h.date >= start && h.date <= end) {
+      e.week++;
+      jobCount++;
+      e.machines.set(h.machine, (e.machines.get(h.machine) ?? 0) + 1);
+      machines.set(h.machine, (machines.get(h.machine) ?? 0) + 1);
+      const day = WEEKDAYS[new Date(`${h.date}T00:00:00Z`).getUTCDay()];
+      weekdays.set(day, (weekdays.get(day) ?? 0) + 1);
+    }
+    byCity.set(slug, e);
+  }
+
+  const firstDate = history.length ? history[0].date : start;
   return {
     weekStart: start,
     weekEnd: end,
     jobCount,
     cities: [...byCity.entries()]
-      .map(([slug, e]) => ({ name: e.name, slug, count: e.count, machines: [...e.machines] }))
+      .filter(([, e]) => e.week > 0)
+      .map(([slug, e]) => ({
+        name: e.name,
+        slug,
+        count: e.week,
+        machines: tally(e.machines),
+        allTimeCount: e.all,
+        firstMonth: monthLabel(e.first),
+        firstThisWeek: e.all === e.week,
+      }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+    machines: tally(machines),
+    weekdays: tally(weekdays),
+    previousWeekCount,
+    monthLabel: monthLabel(end).split(" ")[0],
+    monthToDate,
+    year: Number(yearPrefix),
+    yearToDate,
+    allTimeCount: history.length,
+    firstMonth: monthLabel(firstDate),
   };
 }
 
@@ -78,12 +168,43 @@ Never name a county, valley or region (only the exact cities given), never say "
 Tone: plain, understated, local. No emojis, no hashtags, no exclamation marks, no marketing hype.
 Do not add benefits, process details, counties, or any statement that is not directly in the facts. Mention the cities and months/machines only as given. Say "based in Lehi" if you mention where we're based.`;
 
-function factsBlock(f: WeeklyFacts, site: string): string {
-  const lines = f.cities.map(
-    (c) =>
-      `- ${c.name}: ${c.count} ${c.count === 1 ? "cleaning" : "cleanings"} (${c.machines.join(", ")})`
-  );
-  return `Week of ${longDate(f.weekStart)} (${f.weekStart} to ${f.weekEnd}). ${f.jobCount} completed residential cleanings:\n${lines.join("\n")}\nBooking page: ${site}/book`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const counts = (cs: Count[]) => cs.map((c) => `${c.label} (${c.count})`).join(", ");
+
+// Every number the post may use is computed here, from our own completed-job
+// records; the model is told to copy them and never do arithmetic.
+export function factsBlock(f: WeeklyFacts, site: string): string {
+  const cityLines = f.cities.map((c) => {
+    const parts = [
+      `${plural(c.count, "cleaning", "cleanings")} that week (${counts(c.machines)})`,
+      c.firstThisWeek
+        ? c.count === 1
+          ? "this was our first completed cleaning in this city"
+          : "these were our first completed cleanings in this city"
+        : `${c.allTimeCount} completed cleanings here in total since ${c.firstMonth}`,
+    ];
+    return `- ${c.name}: ${parts.join("; ")}`;
+  });
+  const top = f.cities.length > 1 && f.cities[0].count > f.cities[1].count ? f.cities[0] : null;
+  const lines = [
+    `Week of ${longDate(f.weekStart)} (${f.weekStart} to ${f.weekEnd}). ${plural(f.jobCount, "completed residential cleaning", "completed residential cleanings")} across ${plural(f.cities.length, "city", "cities")}.`,
+    `Week before (${longDate(addDaysToISODate(f.weekStart, -7))}): ${plural(f.previousWeekCount, "cleaning", "cleanings")}.`,
+    `So far in ${f.monthLabel} ${f.year}, through ${longDate(f.weekEnd)}: ${plural(f.monthToDate, "cleaning", "cleanings")}. So far in ${f.year}: ${plural(f.yearToDate, "cleaning", "cleanings")}. All time since ${f.firstMonth}: ${plural(f.allTimeCount, "cleaning", "cleanings")}.`,
+    `Machines that week: ${counts(f.machines)}.`,
+    `Days of the week the cleanings fell on: ${counts(f.weekdays)}.`,
+    top ? `City with the most cleanings that week: ${top.name} (${top.count}).` : "",
+    "By city:",
+    ...cityLines,
+    `Booking page: ${site}/book`,
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+// Digits in `text` that don't appear anywhere in the facts. The post is
+// published unreviewed, so an invented figure must never reach /blog.
+export function unsupportedNumbers(text: string, facts: string): string[] {
+  const allowed = new Set(facts.match(/\d+/g) ?? []);
+  return [...new Set(text.match(/\d+/g) ?? [])].filter((n) => !allowed.has(n));
 }
 
 async function generate(client: Anthropic, prompt: string, maxTokens: number): Promise<string> {
@@ -154,9 +275,11 @@ export async function buildDraftRows(
   if (!have.has("blog_post")) {
     const raw = await generate(
       client,
-      `${RULES}\n\nTask: a short local blog post, 100-180 words, about the ice machine cleanings in the week given below, written for homeowners in those areas. It is published permanently, so refer to the week by its date ("the week of ..."), never "last week" or "this week". Do not mention these instructions or comment on what the post does or does not include. End with one sentence noting that homeowners in these areas can book a cleaning online. First line: the title only (no "Title:" prefix, no quotes), and it must include the week's date. Then a blank line, then the body in plain paragraphs. Output nothing else.\n\nFacts:\n${factsBlock(facts, site)}`,
-      2000
+      `${RULES}\n\nTask: a local blog post of 300-450 words, about the ice machine cleanings in the week given below, written for homeowners in those areas. Use the facts to give a fuller picture of the week: open with the week's total and how it compares with the week before; give each city its own short paragraph covering its cleanings that week, the machines, and its running total or first-cleanings note where the facts give one; then a short paragraph on the month-to-date, year-to-date and all-time counts, the days of the week, and the machine mix. Copy every number exactly as given in the facts: never add, subtract, round, or compare numbers beyond what the facts state, and never call anything a record, a trend, busy or slow unless the facts say so. Write every number as digits. It is published permanently, so refer to the week by its date ("the week of ..."), never "last week" or "this week". Mention a city by its exact name. Do not mention these instructions or comment on what the post does or does not include. End with one sentence noting that homeowners in these areas can book a cleaning online. First line: the title only (no "Title:" prefix, no quotes), and it must include the week's date. Then a blank line, then the body in plain paragraphs. Output nothing else.\n\nFacts:\n${factsBlock(facts, site)}`,
+      3000
     );
+    const bad = unsupportedNumbers(raw, factsBlock(facts, site));
+    if (bad.length) throw new Error(`post used numbers not in the facts: ${bad.join(", ")}`);
     const [title, ...rest] = raw.split("\n");
     rows.push({
       week_start: start,
