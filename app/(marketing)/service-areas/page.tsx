@@ -127,7 +127,7 @@ export default async function ServiceAreasPage() {
 
       {cityPages.length > 0 && (
         <section className="mkt-section" aria-label="City pages">
-          <h2>Cities we’ve worked in</h2>
+          <h2>Cities with their own page</h2>
           <p>
             {cityPages.map((c, i) => (
               <span key={c.slug}>
@@ -232,6 +232,12 @@ export default async function ServiceAreasPage() {
               It is why we don’t read a clean evaporator in spring as evidence
               the machine will stay clean through the year.
             </p>
+            <p>
+              We’ve also cleaned in Cottonwood Heights and South Salt Lake.{" "}
+              <Link href="/service-areas/salt-lake-city">Salt Lake City</Link>{" "}
+              and <Link href="/service-areas/holladay">Holladay</Link> each have
+              their own page with the published water figures.
+            </p>
           </AccordionItem>
 
           <AccordionItem
@@ -268,6 +274,10 @@ export default async function ServiceAreasPage() {
               water through a reservoir nobody opens for weeks, and a machine
               shut off and drained improperly sits wet. Both produce biofilm
               faster than a house that’s lived in year-round.
+            </p>
+            <p>
+              We’ve also completed cleanings in Kamas and Peoa, in the same
+              Summit County corridor.
             </p>
             <p>
               <Link href="/troubleshooting#how-often">
@@ -307,6 +317,9 @@ export default async function ServiceAreasPage() {
               arrives at a given house isn’t one published number. The condition
               of the evaporator tells us more than a city average does.
             </p>
+            <p>
+              We’ve also completed cleanings in Eden, Morgan, and Henefer.
+            </p>
           </AccordionItem>
 
           <AccordionItem
@@ -339,6 +352,20 @@ export default async function ServiceAreasPage() {
             <p>
               Kaysville and Ogden are included in our radius. If you’re unsure
               whether you’re inside it, call or text and we’ll tell you.
+            </p>
+            <p>
+              We’ve also cleaned in American Fork, Mapleton, Springville, and
+              Sandy. Mapleton City’s and Springville City’s 2025 water quality
+              reports don’t state a hardness figure, so we don’t quote one for
+              them. Where a city has its own page with sourced water details, it
+              is linked at the top of this page:{" "}
+              <Link href="/service-areas/lehi">Lehi</Link>,{" "}
+              <Link href="/service-areas/draper">Draper</Link>,{" "}
+              <Link href="/service-areas/south-jordan">South Jordan</Link>,{" "}
+              <Link href="/service-areas/riverton">Riverton</Link>,{" "}
+              <Link href="/service-areas/bluffdale">Bluffdale</Link>,{" "}
+              <Link href="/service-areas/highland">Highland</Link>, and{" "}
+              <Link href="/service-areas/alpine">Alpine</Link>.
             </p>
             <p>
               <Link href="/ice-machine-cleaning">What a cleaning includes</Link>.

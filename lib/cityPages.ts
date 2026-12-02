@@ -14,6 +14,7 @@ import { businessDb } from "@/lib/tenant/business";
 import { SERVICE_CITIES } from "@/lib/site";
 import { CITY_CONTENT, type CityContent } from "@/content/city-pages";
 import { citySlug, machineLabel, monthLabel } from "./cityFacts";
+import CITY_REDIRECTS from "@/content/city-redirects.json";
 
 export const MIN_JOBS_TO_PUBLISH = 1;
 const RECENT_JOBS_SHOWN = 8;
@@ -91,6 +92,9 @@ async function buildPages(): Promise<CityPage[]> {
   }
 
   for (const slug of slugs) {
+    // Folded into a /service-areas section (301 in next.config.mjs): never
+    // publish, list in the sitemap, or link to the standalone page.
+    if (Object.hasOwn(CITY_REDIRECTS, slug)) continue;
     const entry = byCity.get(slug);
     const content = CITY_CONTENT[slug] ?? null;
     const jobs = (entry?.jobs ?? []).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -113,7 +117,7 @@ async function buildPages(): Promise<CityPage[]> {
   return pages.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export const getPublishedCityPages = unstable_cache(buildPages, ["city-pages-v1"], {
+export const getPublishedCityPages = unstable_cache(buildPages, ["city-pages-v2"], {
   revalidate: 3600,
   tags: ["city-pages"],
 });

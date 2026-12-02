@@ -69,7 +69,7 @@ export const CITY_CONTENT: Record<string, CityContent> = {
         SOURCE_LINKS.usgs,
       ],
     },
-    nearby: ["kamas", "peoa", "salt-lake-city"],
+    nearby: ["salt-lake-city"],
     faqs: [
       {
         q: "How hard is the water in Park City?",
@@ -94,7 +94,7 @@ export const CITY_CONTENT: Record<string, CityContent> = {
       ],
       sources: [SOURCE_LINKS.slcDpu2025, SOURCE_LINKS.usgs],
     },
-    nearby: ["holladay", "south-salt-lake", "cottonwood-heights", "sandy"],
+    nearby: ["holladay", "park-city"],
     faqs: [
       {
         q: "Does the hardness of Salt Lake City water change through the year?",
@@ -118,7 +118,7 @@ export const CITY_CONTENT: Record<string, CityContent> = {
       ],
       sources: [SOURCE_LINKS.slcDpu2025, SOURCE_LINKS.usgs],
     },
-    nearby: ["salt-lake-city", "cottonwood-heights", "south-salt-lake", "sandy"],
+    nearby: ["salt-lake-city"],
     updated: UPDATED,
   },
 
@@ -138,7 +138,7 @@ export const CITY_CONTENT: Record<string, CityContent> = {
         SOURCE_LINKS.usgs,
       ],
     },
-    nearby: ["riverton", "draper", "bluffdale", "sandy"],
+    nearby: ["riverton", "draper", "bluffdale"],
     faqs: [
       {
         q: "How hard is South Jordan’s water?",
@@ -179,7 +179,7 @@ export const CITY_CONTENT: Record<string, CityContent> = {
       ],
       sources: [SOURCE_LINKS.draperWater, SOURCE_LINKS.jvwcd2025, SOURCE_LINKS.usgs],
     },
-    nearby: ["sandy", "riverton", "bluffdale", "south-jordan", "lehi"],
+    nearby: ["riverton", "bluffdale", "south-jordan", "lehi"],
     updated: UPDATED,
   },
 
@@ -207,7 +207,7 @@ export const CITY_CONTENT: Record<string, CityContent> = {
       ],
       sources: [SOURCE_LINKS.highlandHardness, SOURCE_LINKS.highland2024, SOURCE_LINKS.usgs],
     },
-    nearby: ["alpine", "american-fork", "lehi"],
+    nearby: ["alpine", "lehi"],
     updated: UPDATED,
   },
 
@@ -222,7 +222,7 @@ export const CITY_CONTENT: Record<string, CityContent> = {
     },
     noHardness:
       "The report doesn’t state hardness. It does list total dissolved solids, a broader measure of the minerals in the water, at 120 to 388 ppm for 2025.",
-    nearby: ["american-fork", "highland", "alpine", "bluffdale", "draper"],
+    nearby: ["highland", "alpine", "bluffdale", "draper"],
     updated: UPDATED,
   },
 
@@ -233,31 +233,7 @@ export const CITY_CONTENT: Record<string, CityContent> = {
     ],
     noHardness:
       "We haven’t found a hardness figure published by Alpine’s water system that we can cite, so we don’t quote one.",
-    nearby: ["highland", "lehi", "american-fork"],
+    nearby: ["highland", "lehi"],
     updated: UPDATED,
-  },
-
-  // Cities below have no distinct sourced content yet; they render the shared
-  // sections only and are candidates to fold into /service-areas.
-  "american-fork": { nearby: ["lehi", "highland", "alpine"] },
-  "cottonwood-heights": {
-    nearby: ["holladay", "sandy", "salt-lake-city", "draper"],
-  },
-  eden: { nearby: ["morgan", "henefer"] },
-  henefer: { nearby: ["morgan", "eden"] },
-  kamas: { nearby: ["park-city", "peoa"] },
-  mapleton: {
-    noHardness:
-      "Mapleton City’s 2025 water quality report doesn’t state hardness, so we don’t quote a figure.",
-    nearby: ["springville"],
-  },
-  morgan: { nearby: ["eden", "henefer"] },
-  peoa: { nearby: ["kamas", "park-city"] },
-  sandy: { nearby: ["draper", "cottonwood-heights", "south-jordan", "holladay"] },
-  "south-salt-lake": { nearby: ["salt-lake-city", "holladay"] },
-  springville: {
-    noHardness:
-      "Springville City’s 2025 water quality report doesn’t state hardness, so we don’t quote a figure.",
-    nearby: ["mapleton"],
   },
 };

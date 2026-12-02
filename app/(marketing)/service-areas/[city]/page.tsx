@@ -225,7 +225,7 @@ export default async function CityPage({ params }: { params: Promise<Params> }) 
 
       {nearby.length > 0 && (
         <section className="mkt-section" aria-label="Nearby cities">
-          <h2>Nearby cities we serve</h2>
+          <h2>More areas we serve</h2>
           <p>
             {nearby.map((c, i) => (
               <span key={c.slug}>
