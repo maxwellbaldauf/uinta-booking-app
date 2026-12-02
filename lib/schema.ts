@@ -33,6 +33,28 @@ const BUSINESS_DESCRIPTION =
   "deep clean, and sanitize undercounter and built-in ice machines in homes " +
   "across Utah County and Salt Lake County, within a 75-mile radius.";
 
+// The one source for the business identity. Both the full LocalBusiness node
+// and the `provider` on every Service node spread this, so a validator that
+// reads either one sees the same @type, name, phone, email and address (the
+// address is required on LocalBusiness; no street address is published).
+function businessCore(): Record<string, unknown> {
+  return {
+    "@type": "LocalBusiness",
+    "@id": BUSINESS_ID,
+    name: NAP.name,
+    legalName: NAP.legalName,
+    url: `${SITE_ORIGIN}/`,
+    telephone: NAP.phoneE164,
+    email: NAP.email,
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: NAP.locality,
+      addressRegion: NAP.region,
+      addressCountry: NAP.country,
+    },
+  };
+}
+
 export function localBusinessSchema(opts?: {
   // Live-sourced, like serviceSchema()'s offer — never a literal, so this
   // can't drift from the actual price the way a hardcoded range could.
@@ -42,13 +64,7 @@ export function localBusinessSchema(opts?: {
   extraCities?: string[];
 }): Record<string, unknown> {
   return {
-    "@type": "LocalBusiness",
-    "@id": BUSINESS_ID,
-    name: NAP.name,
-    legalName: NAP.legalName,
-    url: `${SITE_ORIGIN}/`,
-    telephone: NAP.phoneE164,
-    email: NAP.email,
+    ...businessCore(),
     contactPoint: {
       "@type": "ContactPoint",
       telephone: NAP.phoneE164,
@@ -61,12 +77,6 @@ export function localBusinessSchema(opts?: {
     ...(opts?.priceCents != null ? { priceRange: `$${Math.round(opts.priceCents / 100)}` } : {}),
     logo: LOGO_URL,
     image: [LOGO_URL],
-    address: {
-      "@type": "PostalAddress",
-      addressLocality: NAP.locality,
-      addressRegion: NAP.region,
-      addressCountry: NAP.country,
-    },
     // A published city-center point, not the private service-center coordinate
     // the booking-radius gate uses (lib/serviceArea.ts) — see LEHI_CITY_CENTER_GEO.
     geo: {
@@ -167,13 +177,7 @@ export function serviceSchema(opts: {
     name: opts.name,
     description: opts.description,
     url: `${SITE_ORIGIN}${opts.path}`,
-    provider: {
-      "@type": "LocalBusiness",
-      "@id": BUSINESS_ID,
-      name: NAP.name,
-      telephone: NAP.phoneDisplay,
-      url: `${SITE_ORIGIN}/`,
-    },
+    provider: businessCore(),
     areaServed: [
       { "@type": "AdministrativeArea", name: "Utah County, Utah" },
       { "@type": "AdministrativeArea", name: "Salt Lake County, Utah" },

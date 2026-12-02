@@ -1611,6 +1611,12 @@
   padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--line);
 }
+.mkt-blog-list__summary {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-faint);
+}
 .mkt-blog-list span {
   font-size: var(--text-sm);
   color: var(--ink-faint);

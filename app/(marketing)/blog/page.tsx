@@ -17,6 +17,12 @@ export const metadata: Metadata = pageMetadata({
   path: "/blog",
 });
 
+// One-line summary for each post: the first sentence of its opening paragraph.
+function summary(paragraph: string | undefined): string {
+  const first = (paragraph ?? "").match(/^.*?[.!?](?=s|$)/)?.[0] ?? paragraph ?? "";
+  return first.length > 170 ? `${first.slice(0, 167).trimEnd()}…` : first;
+}
+
 export default async function BlogIndex() {
   const posts = await getPublishedBlogPosts().catch(() => []);
   return (
@@ -35,6 +41,9 @@ export default async function BlogIndex() {
               <li key={p.slug}>
                 <Link href={`/blog/${p.slug}`}>{p.title}</Link>
                 <span>Week of {longDate(p.date)}</span>
+                {summary(p.paragraphs[0]) && (
+                  <p className="mkt-blog-list__summary">{summary(p.paragraphs[0])}</p>
+                )}
               </li>
             ))}
           </ul>

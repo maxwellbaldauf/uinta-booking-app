@@ -1,4 +1,4 @@
-// Generates public/images/og-image.jpg (1200x630, monochrome) from the existing
+// Generates public/images/og-image-v1.jpg (1200x630, monochrome) from the existing
 // mountain photo + logo. Run: node scripts/generate-og-image.mjs
 import sharp from "sharp";
 
@@ -35,5 +35,5 @@ await sharp(bg)
     { input: logo, left: (W - LOGO) / 2, top: (H - LOGO) / 2 },
   ])
   .jpeg({ quality: 88, mozjpeg: true })
-  .toFile("public/images/og-image.jpg");
-console.log("wrote public/images/og-image.jpg");
+  .toFile("public/images/og-image-v1.jpg");
+console.log("wrote public/images/og-image-v1.jpg");

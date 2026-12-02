@@ -63,6 +63,45 @@ export default function AboutPage() {
       </section>
 
       <section className="mkt-section">
+        <h2>What a Visit Includes</h2>
+        <p>
+          A visit takes about an hour, with all supplies included. We take
+          apart the removable components, descale with a nickel-safe cleaner,
+          deep clean the reservoir and bin by hand, sanitize the food-contact
+          surfaces, then reassemble the machine and test it. Afterward we email
+          a breakdown with before-and-after photos, our notes, and the receipt.
+        </p>
+        <p>
+          <Link href="/ice-machine-cleaning">The full service, step by step</Link>
+          , and <Link href="/troubleshooting">what different ice problems mean</Link>.
+        </p>
+      </section>
+
+      <section className="mkt-section">
+        <h2>The Machines We Service</h2>
+        <p>
+          Undercounter and built-in residential ice machines, including
+          Scotsman, Sub-Zero, U-Line, KitchenAid, GE Profile and GE Monogram,
+          and most other residential makes. See{" "}
+          <Link href="/brands">the brands page</Link> for what we see most often
+          on each.
+        </p>
+      </section>
+
+      <section className="mkt-section">
+        <h2>Where We Work</h2>
+        <p>
+          We’re based in Lehi and come to your home anywhere within 75 miles of
+          Lehi, including Utah County, Salt Lake County, and the Park City and
+          Heber corridor. The{" "}
+          <Link href="/service-areas">service areas page</Link> lists every
+          city, with water hardness figures where a utility publishes them, and{" "}
+          <Link href="/blog">our weekly notes</Link> record the cleanings we
+          complete each week.
+        </p>
+      </section>
+
+      <section className="mkt-section">
         <h2>Licensed and Insured</h2>
         <p>
           Uinta Ice Co., LLC is licensed and insured, based in Lehi, Utah,
