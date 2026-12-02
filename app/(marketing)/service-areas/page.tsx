@@ -233,10 +233,7 @@ export default async function ServiceAreasPage() {
               the machine will stay clean through the year.
             </p>
             <p>
-              We’ve also cleaned in Cottonwood Heights and South Salt Lake.{" "}
-              <Link href="/service-areas/salt-lake-city">Salt Lake City</Link>{" "}
-              and <Link href="/service-areas/holladay">Holladay</Link> each have
-              their own page with the published water figures.
+              We’ve also cleaned in Cottonwood Heights and South Salt Lake.
             </p>
           </AccordionItem>
 
@@ -357,15 +354,7 @@ export default async function ServiceAreasPage() {
               We’ve also cleaned in American Fork, Mapleton, Springville, and
               Sandy. Mapleton City’s and Springville City’s 2025 water quality
               reports don’t state a hardness figure, so we don’t quote one for
-              them. Where a city has its own page with sourced water details, it
-              is linked at the top of this page:{" "}
-              <Link href="/service-areas/lehi">Lehi</Link>,{" "}
-              <Link href="/service-areas/draper">Draper</Link>,{" "}
-              <Link href="/service-areas/south-jordan">South Jordan</Link>,{" "}
-              <Link href="/service-areas/riverton">Riverton</Link>,{" "}
-              <Link href="/service-areas/bluffdale">Bluffdale</Link>,{" "}
-              <Link href="/service-areas/highland">Highland</Link>, and{" "}
-              <Link href="/service-areas/alpine">Alpine</Link>.
+              them.
             </p>
             <p>
               <Link href="/ice-machine-cleaning">What a cleaning includes</Link>.

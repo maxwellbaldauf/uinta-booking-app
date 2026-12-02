@@ -89,8 +89,8 @@ export const PAGE_UPDATED = {
   iceMachineCleaning: { display: "September 2026", iso: "2026-09-01" },
   brands: { display: "September 2026", iso: "2026-09-01" },
   serviceAreas: { display: "December 2026", iso: "2026-12-02" },
-  about: { display: "September 2026", iso: "2026-09-01" },
-  reviews: { display: "October 1, 2026", iso: "2026-10-01" },
+  about: { display: "December 2026", iso: "2026-12-02" },
+  reviews: { display: "December 2, 2026", iso: "2026-12-02" },
   terms: { display: "September 30, 2026", iso: "2026-09-30" },
   privacy: { display: "October 1, 2026", iso: "2026-10-01" },
 } as const;

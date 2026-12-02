@@ -10,8 +10,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = pageMetadata({
   title: "Contact Uinta Ice Co. | Ice Machine Cleaning in Utah",
-  description:
-    "Questions about ice machine cleaning in Utah? Send Uinta Ice Co. a message, or call or text (801) 796-2675. Based in Lehi, serving a 75-mile radius.",
+  description: `Questions about ice machine cleaning in Utah? Send Uinta Ice Co. a message, or call or text ${NAP.phoneDisplay}. Based in Lehi, serving a 75-mile radius.`,
   path: "/contact",
 });
 

@@ -19,7 +19,7 @@ export const metadata: Metadata = pageMetadata({
 
 // One-line summary for each post: the first sentence of its opening paragraph.
 function summary(paragraph: string | undefined): string {
-  const first = (paragraph ?? "").match(/^.*?[.!?](?=s|$)/)?.[0] ?? paragraph ?? "";
+  const first = (paragraph ?? "").match(/^.*?[.!?](?=\s|$)/)?.[0] ?? paragraph ?? "";
   return first.length > 170 ? `${first.slice(0, 167).trimEnd()}…` : first;
 }
 
