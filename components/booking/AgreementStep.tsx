@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { buttonStyle, secondaryButtonStyle, ErrorBanner } from "@/components/ui/form";
 import { AgreementText } from "./AgreementText";
 import type { AgreementFrequency, FrequencyLine } from "@/lib/agreement";
@@ -40,43 +40,11 @@ export function AgreementStep({
   frequency?: AgreementFrequency;
   lines?: readonly FrequencyLine[];
 }) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  // Latched: set once the user has actually scrolled the text to the bottom.
-  const [scrolledToEnd, setScrolledToEnd] = useState(false);
-  // Live (not latched): the text currently fits without needing a scroll — e.g.
-  // a very tall viewport. Re-evaluated on every resize so that if a late font
-  // swap or rotation makes the text overflow again, the gate re-engages.
-  const [fitsWithoutScroll, setFitsWithoutScroll] = useState(false);
+  // The checkbox is available from the start: the whole agreement is on screen
+  // (a bordered, scrollable box on wider screens, plain page flow on phones) and
+  // Continue stays locked until the box is ticked. The version and acceptance
+  // timestamp are recorded by the booking action exactly as before.
   const [agreed, setAgreed] = useState(false);
-
-  const recheck = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    // 2px tolerance for sub-pixel rounding and browser zoom.
-    const fits = el.scrollHeight - el.clientHeight <= 2;
-    setFitsWithoutScroll(fits);
-    // Only latch from a genuine scroll (scrollTop > 0) — never from the "it
-    // fits" case, or an early measurement that fits could permanently unlock
-    // the checkbox before the text has grown to its real height.
-    if (el.scrollTop > 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= 2) {
-      setScrolledToEnd(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    recheck();
-    const el = scrollRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    // Re-check when the container or its content changes size: a late web-font
-    // swap, a viewport resize, or a device rotation can flip a "fits" layout
-    // into a scrolling one or the reverse.
-    const ro = new ResizeObserver(recheck);
-    ro.observe(el);
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
-    return () => ro.disconnect();
-  }, [recheck]);
-
-  const canConsent = scrolledToEnd || fitsWithoutScroll;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
@@ -106,14 +74,11 @@ export function AgreementStep({
       )}
 
       <div
-        ref={scrollRef}
-        onScroll={recheck}
+        className="agreement-box"
         tabIndex={0}
         role="region"
         aria-label="Service agreement"
         style={{
-          maxHeight: "min(60vh, 30rem)",
-          overflowY: "auto",
           border: "1px solid var(--color-border)",
           borderRadius: "var(--radius)",
           padding: "var(--space-4)",
@@ -131,14 +96,13 @@ export function AgreementStep({
             alignItems: "flex-start",
             fontSize: 14,
             lineHeight: 1.5,
-            color: canConsent ? "var(--color-fg)" : "var(--color-fg-muted)",
-            cursor: canConsent ? "pointer" : "default",
+            color: "var(--color-fg)",
+            cursor: "pointer",
           }}
         >
           <input
             type="checkbox"
             checked={agreed}
-            disabled={!canConsent}
             onChange={(e) => setAgreed(e.target.checked)}
             style={{ marginTop: 3, width: 18, height: 18, flexShrink: 0 }}
           />
@@ -154,11 +118,6 @@ export function AgreementStep({
             )}
           </span>
         </label>
-        {!canConsent && (
-          <p style={{ margin: "0 0 0 28px", fontSize: 13, color: "var(--color-fg-muted)" }}>
-            Scroll to the end of the agreement to enable this.
-          </p>
-        )}
       </div>
 
       {error && <ErrorBanner>{error}</ErrorBanner>}

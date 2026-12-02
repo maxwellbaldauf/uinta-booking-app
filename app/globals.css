@@ -126,3 +126,16 @@ button {
   margin: 0 auto;
   padding: var(--space-5) var(--space-4) var(--space-6);
 }
+
+/* Service agreement on /book: a scrollable box on wider screens; on phones the
+   whole text flows with the page (no scrolling inside a scroll). */
+.agreement-box {
+  max-height: min(60vh, 30rem);
+  overflow-y: auto;
+}
+@media (max-width: 639.98px) {
+  .agreement-box {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
