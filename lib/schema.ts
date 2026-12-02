@@ -19,6 +19,7 @@ import {
   OPENING_HOURS_SPECIFICATION,
   SAME_AS,
   SERVICE_CITIES,
+  SERVICE_RADIUS_METERS,
   SITE_ORIGIN,
 } from "./site";
 import type { FaqItem } from "./faq";
@@ -46,8 +47,15 @@ export function localBusinessSchema(opts?: {
     name: NAP.name,
     legalName: NAP.legalName,
     url: `${SITE_ORIGIN}/`,
-    telephone: NAP.phoneDisplay,
+    telephone: NAP.phoneE164,
     email: NAP.email,
+    contactPoint: {
+      "@type": "ContactPoint",
+      telephone: NAP.phoneE164,
+      email: NAP.email,
+      contactType: "customer service",
+      areaServed: "US-UT",
+    },
     description: BUSINESS_DESCRIPTION,
     foundingDate: String(ESTABLISHED_YEAR),
     ...(opts?.priceCents != null ? { priceRange: `$${Math.round(opts.priceCents / 100)}` } : {}),
@@ -57,7 +65,6 @@ export function localBusinessSchema(opts?: {
       "@type": "PostalAddress",
       addressLocality: NAP.locality,
       addressRegion: NAP.region,
-      postalCode: NAP.postalCode,
       addressCountry: NAP.country,
     },
     // A published city-center point, not the private service-center coordinate
@@ -67,9 +74,21 @@ export function localBusinessSchema(opts?: {
       latitude: LEHI_CITY_CENTER_GEO.lat,
       longitude: LEHI_CITY_CENTER_GEO.lng,
     },
-    areaServed: Array.from(new Set([...SERVICE_CITIES, ...(opts?.extraCities ?? [])])).map(
-      (city) => ({ "@type": "City", name: city })
-    ),
+    // The 75-mile radius the site states, then the named cities inside it.
+    areaServed: [
+      {
+        "@type": "GeoCircle",
+        geoMidpoint: {
+          "@type": "GeoCoordinates",
+          latitude: LEHI_CITY_CENTER_GEO.lat,
+          longitude: LEHI_CITY_CENTER_GEO.lng,
+        },
+        geoRadius: SERVICE_RADIUS_METERS,
+      },
+      ...Array.from(new Set([...SERVICE_CITIES, ...(opts?.extraCities ?? [])])).map(
+        (city) => ({ "@type": "City", name: city })
+      ),
+    ],
     openingHoursSpecification: OPENING_HOURS_SPECIFICATION,
     sameAs: SAME_AS,
   };
