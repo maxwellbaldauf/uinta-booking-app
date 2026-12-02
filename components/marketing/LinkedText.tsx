@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 
 // Renders a plain-text paragraph with the first mention of each published city
 // turned into a link to its /service-areas/[city] page, and the plain
-// "https://uintaice.com/book" URL turned into a link to /book. Used for the
+// "https://uintaice.com/book" URL replaced by a link to /book reading "our
+// booking page" (Semrush treats a bare URL as no anchor text). Used for the
 // weekly blog posts, whose body text is generated from job records and stored
 // as plain text: linking happens at render time, so the stored text is never
 // edited and a city is only linked while its page is actually published.
@@ -44,7 +45,7 @@ export function LinkedText({
       out.push(text.slice(last, idx));
       out.push(
         <Link key={key++} href="/book">
-          {hit}
+          our booking page
         </Link>
       );
       last = idx + hit.length;
