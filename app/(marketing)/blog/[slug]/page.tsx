@@ -3,6 +3,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { getBlogPost } from "@/lib/blogPosts";
+import { getPublishedCityPages } from "@/lib/cityPages";
+import { LinkedText, mentionsCity } from "@/components/marketing/LinkedText";
 import { breadcrumbSchema, webPageSchema } from "@/lib/schema";
 import { JsonLd } from "@/components/marketing/JsonLd";
 
@@ -31,6 +33,13 @@ export default async function BlogPostPage({ params }: { params: Promise<Params>
   if (post.slug !== slug) permanentRedirect(`/blog/${post.slug}`);
 
   const path = `/blog/${post.slug}`;
+  // City names in the post link to their published city pages (render-time
+  // only: the stored text is never edited).
+  const cities = await getPublishedCityPages()
+    .then((cs) => cs.map((c) => ({ name: c.name, slug: c.slug })))
+    .catch(() => []);
+  const text = `${post.title} ${post.paragraphs.join(" ")}`;
+  const mentioned = cities.filter((c) => mentionsCity(text, c.name));
   return (
     <article className="mkt-wrap mkt-prose">
       <JsonLd
@@ -51,9 +60,25 @@ export default async function BlogPostPage({ params }: { params: Promise<Params>
       </header>
       <section className="mkt-section">
         {post.paragraphs.map((p, i) => (
-          <p key={i}>{p}</p>
+          <p key={i}>
+            <LinkedText text={p} cities={cities} />
+          </p>
         ))}
       </section>
+      {mentioned.length > 0 && (
+        <section className="mkt-section" aria-label="Cities in this note">
+          <h2>Cities in this note</h2>
+          <p>
+            {mentioned.map((c, i) => (
+              <span key={c.slug}>
+                {i > 0 && ", "}
+                <Link href={`/service-areas/${c.slug}`}>{c.name}</Link>
+              </span>
+            ))}
+            . See <Link href="/service-areas">every area we serve</Link>.
+          </p>
+        </section>
+      )}
       <section className="mkt-section">
         <div className="mkt-cta-row">
           <Link href="/book" className="mkt-btn mkt-btn--primary">

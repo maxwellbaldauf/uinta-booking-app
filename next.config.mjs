@@ -28,6 +28,15 @@ const CSP_REPORT_ONLY = [
   "base-uri 'self'",
 ].join("; ");
 
+import { readFileSync } from "node:fs";
+
+// City pages folded into a section of /service-areas (see
+// content/city-redirects.json, also read by lib/cityPages.ts so these slugs
+// never publish or appear in the sitemap).
+const CITY_REDIRECTS = JSON.parse(
+  readFileSync(new URL("./content/city-redirects.json", import.meta.url), "utf8")
+);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   turbopack: {
@@ -43,6 +52,13 @@ const nextConfig = {
     "/book": ["./content/service-agreement-*.pdf"],
     // The agreement-only page (one-time payment link customers) sends the same email.
     "/api/agreement/accept": ["./content/service-agreement-*.pdf"],
+  },
+  async redirects() {
+    return Object.entries(CITY_REDIRECTS).map(([slug, anchor]) => ({
+      source: `/service-areas/${slug}`,
+      destination: `/service-areas#${anchor}`,
+      permanent: true,
+    }));
   },
   // Evaluated at build/deploy time, not per-request, so this doesn't force
   // any of the static marketing pages dynamic. HSTS is left alone — Netlify

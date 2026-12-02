@@ -24,6 +24,21 @@ export type FaqItem = {
   link?: { href: string; text: string };
 };
 
+// The multi-machine pricing question, first in the home FAQ. The dollar amounts come from the
+// live per-machine price (settings.base_price_cents), never a literal; without a price the
+// answer states the rule without figures. Not part of HOME_FAQ so the chat assistant's static
+// knowledge stays price-free (its price rules live in lib/chat/systemPrompt.ts).
+export function multiMachineFaq(unitCents: number | null, format: (cents: number) => string): FaqItem {
+  const rule =
+    unitCents != null
+      ? `Each machine is the same flat ${format(unitCents)} per visit, so two machines are ${format(unitCents * 2)}.`
+      : "Each machine is the same flat rate per visit, so two machines cost twice as much.";
+  return {
+    q: "I have more than one ice machine. How does pricing work?",
+    a: `${rule} Choose how many you have when you book, and we’ll set aside enough time to do them all. For three or more, call or text and we’ll book it with you.`,
+  };
+}
+
 // home.md § "Questions People Ask Before They Book"
 export const HOME_FAQ: FaqItem[] = [
   {

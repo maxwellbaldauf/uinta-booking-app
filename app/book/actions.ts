@@ -6,6 +6,7 @@ import {
   AgreementRequiredError,
   ContactValidationError,
   SourceRequiredError,
+  MultiMachineError,
   type CreateBookingInput,
   type CreateBookingResult,
 } from "@/lib/booking";
@@ -37,6 +38,9 @@ export async function createBooking(
       // Missing / invalid "how did you hear about us" — back to that step, with
       // everything else they entered still in place.
       return { ok: false, error: err.message, sourceRequired: true };
+    }
+    if (err instanceof MultiMachineError) {
+      return { ok: false, error: err.message };
     }
     if (err instanceof ContactValidationError) {
       // Bad input, not a server fault — no error log; send them back to fix it.

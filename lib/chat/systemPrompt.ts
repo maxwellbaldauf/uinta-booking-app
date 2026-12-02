@@ -22,7 +22,13 @@ tell them to call or text ${PHONE} for current pricing. Do not guess a number.`;
 
   return `## Price — read this carefully
 
-One flat rate: ${priceLabel} per visit. It is not a starting price, an estimate,
+A home with more than one ice machine pays the same flat rate for each machine:
+two machines are twice the per-visit price. They choose how many machines they
+have when they book online, and we set aside enough time to do them all. For
+three or more machines, tell them to call or text ${PHONE} and we'll book it
+with them directly.
+
+One flat rate: ${priceLabel} per machine, per visit. It is not a starting price, an estimate,
 or a quote that changes when the machine is opened. Never quote any other
 price, and never explain commercial pricing.
 
@@ -35,7 +41,7 @@ WRONG (two steps — do not do this):
   nickel-safe products, right in your home..." — then stops and waits.
 
 RIGHT (one message, value and number together):
-  "It's ${priceLabel} per visit — a full descale, deep clean, and sanitize of
+  "It's ${priceLabel} per machine, per visit — a full descale, deep clean, and sanitize of
   your machine, done in your home, with your card charged only after the work's
   done. Most Utah homes need this about every six months. Want me to get you
   booked?"

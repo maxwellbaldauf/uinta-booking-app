@@ -48,6 +48,46 @@ export const SOURCE_LINKS = {
     href: "https://www.springvilleutah.gov/public-works/wp-content/uploads/sites/14/2026/05/WaterQualityReport_2025-8pg_Digital.pdf",
     label: "Springville City — 2025 Water Quality Report (PDF)",
   },
+  parkCityWater: {
+    href: "https://www.parkcity.gov/services/public_utilities/water/index.php",
+    label: "Park City Water Department — treatment plants and sources",
+  },
+  parkCityQuality: {
+    href: "https://www.parkcity.gov/services/public_utilities/water/water_quality.php",
+    label: "Park City Water Department — quarterly water quality sampling (hardness by area)",
+  },
+  parkCityCcr2026: {
+    href: "https://www.parkcity.gov/Documents/Services/Public%20Utilities/Water/Water%20Quality/26_PCMC_WaterReport_Digital-updated%206-23-26.pdf",
+    label: "Park City — 2026 Water Quality Report (PDF)",
+  },
+  southJordanWater: {
+    href: "https://www.sjc.utah.gov/325",
+    label: "South Jordan — water, including hardness",
+  },
+  rivertonCulinary: {
+    href: "https://rivertonutah.gov/water/culinary.php",
+    label: "Riverton City — culinary water",
+  },
+  draperWater: {
+    href: "https://www.draperutah.gov/living-in-draper-city/utilities/water-and-storm-water/",
+    label: "Draper City — water and storm water",
+  },
+  bluffdaleWater: {
+    href: "https://www.bluffdale.gov/419/Water-Quality",
+    label: "Bluffdale — water quality",
+  },
+  highlandHardness: {
+    href: "https://highlandut.gov/896/Water-Hardness",
+    label: "Highland City — water hardness",
+  },
+  highland2024: {
+    href: "https://www.highlandut.gov/DocumentCenter/View/9425/2024-Water-Report",
+    label: "Highland City — 2024 Water Report (PDF)",
+  },
+  lehi2025: {
+    href: "https://www.lehi-ut.gov/media/yvyjg0mv/2025-lehi-water-quality-report.pdf",
+    label: "Lehi City — 2025 Annual Water Quality Report (PDF)",
+  },
   tapWaterDataUt: {
     href: "https://www.tapwaterdata.com/water-hardness/ut",
     label: "TapWaterData — Utah hardness (USGS county-level estimates)",

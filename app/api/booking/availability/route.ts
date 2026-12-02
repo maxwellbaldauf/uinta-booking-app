@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { checkAvailability, isServiceType } from "@/lib/booking";
-import { firstContactError } from "@/lib/contactValidation";
+import { checkAnonymousAvailability, checkAvailability, isServiceType } from "@/lib/booking";
+import { firstContactError, validateContact } from "@/lib/contactValidation";
 import type { LeadDetails } from "@/lib/leads";
 import { allowLeadWrite, clientIpFromHeaders } from "@/lib/chat/rateLimit";
 
@@ -17,14 +17,40 @@ function isNonEmpty(v: unknown): v is string {
 }
 
 export async function POST(req: Request) {
-  let body: Partial<LeadDetails> & { serviceType?: unknown };
+  let body: Partial<LeadDetails> & { serviceType?: unknown; machineCount?: unknown };
   try {
-    body = (await req.json()) as Partial<LeadDetails> & { serviceType?: unknown };
+    body = (await req.json()) as Partial<LeadDetails> & { serviceType?: unknown; machineCount?: unknown };
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  // Same rules DetailsStep enforces, checked before any geocoding or lead save
+  // First screen of /book sends the address and machine count only (no name, email or phone).
+  // That path geocodes and looks up open windows and writes nothing; the contact step that
+  // follows a chosen window sends the full set and takes the path below.
+  const anonymous = !body.fullName && !body.email && !body.phone;
+  if (anonymous) {
+    const addressError = validateContact({ fullName: "x", email: "x@x.co", phone: "8015550100", address: body.address }).address;
+    if (addressError || !isNonEmpty(body.address)) {
+      return NextResponse.json({ error: `${addressError ?? "Please check your address"}.` }, { status: 400 });
+    }
+    if (!isServiceType(body.serviceType)) {
+      return NextResponse.json({ error: "Invalid service type." }, { status: 400 });
+    }
+    try {
+      return NextResponse.json({
+        ...(await checkAnonymousAvailability(body.address.trim(), body.machineCount)),
+        saved: false,
+      });
+    } catch (err) {
+      console.error("availability route error", err);
+      return NextResponse.json(
+        { error: "We couldn't check availability just now. Please try again." },
+        { status: 500 }
+      );
+    }
+  }
+
+  // Same rules the contact step enforces, checked before any geocoding or lead save
   // so a bad contact never reaches the DB.
   const contactError = firstContactError(body);
   if (contactError || !isNonEmpty(body.email) || !isNonEmpty(body.address)) {
@@ -54,6 +80,7 @@ export async function POST(req: Request) {
     const ip = clientIpFromHeaders(req.headers);
     const result = await checkAvailability(details, body.serviceType, {
       allowLeadCapture: () => allowLeadWrite(ip, "inarea"),
+      machineCount: body.machineCount,
     });
     const saved =
       result.status === "out_of_area" || result.status === "no_availability"

@@ -12,7 +12,9 @@ export function SlotStep({
   slots,
   monthly,
   basePriceCents,
-  matchedCustomer,
+  machineCount,
+  priceCents,
+  initialSelected,
   busy,
   error,
   onBack,
@@ -22,27 +24,34 @@ export function SlotStep({
   // Present when the business has a booking horizon (month-at-a-time picker).
   monthly?: { info: MonthlyInfo; loadMonth: (month: string) => Promise<OfferedSlotView[] | null> };
   basePriceCents: number | null;
-  matchedCustomer: { hasPaymentMethod: boolean; paymentDisplay: string | null } | null;
+  machineCount: number;
+  // The per-visit total the server worked out for this booking (preferred over basePriceCents).
+  priceCents: number | null;
+  // The window picked before (coming back from the contact step) stays selected.
+  initialSelected?: OfferedSlotView | null;
   busy: boolean;
   error: string | null;
   onBack: () => void;
-  onContinue: (choice: { slot: OfferedSlotView; useExistingCard: boolean }) => void;
+  onContinue: (slot: OfferedSlotView) => void;
 }) {
-  const [selected, setSelected] = useState<OfferedSlotView | null>(null);
-  const [useExistingCard, setUseExistingCard] = useState(true);
+  const [selected, setSelected] = useState<OfferedSlotView | null>(initialSelected ?? null);
 
-  const showCardChoice = !!matchedCustomer?.hasPaymentMethod;
+  const totalCents = priceCents ?? (basePriceCents != null ? basePriceCents * machineCount : null);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
       <div>
         <h1 style={{ fontSize: 22, margin: 0 }}>Choose a time</h1>
         <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
-          {"We'll give you a 90-minute arrival window."}
+          {machineCount > 1
+            ? "We'll give you a 3-hour arrival window."
+            : "We'll give you a 90-minute arrival window."}
         </p>
-        {basePriceCents != null && (
+        {totalCents != null && (
           <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
-            Cleaning is {formatUsdWhole(basePriceCents)} per visit, about an hour.
+            {machineCount > 1
+              ? `Cleaning is ${formatUsdWhole(totalCents)} per visit for ${machineCount} machines, about two hours.`
+              : `Cleaning is ${formatUsdWhole(totalCents)} per visit, about an hour.`}
           </p>
         )}
       </div>
@@ -59,30 +68,6 @@ export function SlotStep({
         <SlotGrid slots={slots} selected={selected} onSelect={setSelected} />
       )}
 
-      {showCardChoice && selected && (
-        <div
-          style={{
-            border: "1px solid var(--color-border)",
-            borderRadius: "var(--radius)",
-            padding: "var(--space-3)",
-            display: "flex",
-            flexDirection: "column",
-            gap: "var(--space-2)",
-          }}
-        >
-          <span style={{ fontSize: 13, color: "var(--color-fg-muted)" }}>Payment</span>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-            <input type="radio" checked={useExistingCard} onChange={() => setUseExistingCard(true)} />
-            Use my card on file{" "}
-            {matchedCustomer?.paymentDisplay ? `(${matchedCustomer.paymentDisplay})` : ""}
-          </label>
-          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-            <input type="radio" checked={!useExistingCard} onChange={() => setUseExistingCard(false)} />
-            Use a different card for this property
-          </label>
-        </div>
-      )}
-
       {error && <ErrorBanner>{error}</ErrorBanner>}
 
       <div style={{ display: "flex", gap: "var(--space-2)" }}>
@@ -96,17 +81,10 @@ export function SlotStep({
         <button
           type="button"
           disabled={!selected || busy}
-          onClick={() =>
-            selected &&
-            onContinue({ slot: selected, useExistingCard: showCardChoice ? useExistingCard : false })
-          }
+          onClick={() => selected && onContinue(selected)}
           style={{ ...buttonStyle, opacity: !selected || busy ? 0.6 : 1 }}
         >
-          {busy
-            ? "Working…"
-            : showCardChoice && useExistingCard
-            ? "Book this time"
-            : "Continue to payment"}
+          {busy ? "Working…" : "Continue"}
         </button>
       </div>
     </div>

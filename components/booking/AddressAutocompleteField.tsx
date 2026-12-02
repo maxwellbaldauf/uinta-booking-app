@@ -20,14 +20,16 @@ const DEBOUNCE_MS = 400;
 
 // Free-typing still works even if this never loads (missing/invalid key,
 // network failure, ad blocker) — autocomplete only ever adds a dropdown on
-// top of the plain input in DetailsStep, it never gates submission.
+// top of the plain input in AddressStep, it never gates submission.
 export function AddressAutocompleteField({
   value,
   onChange,
   onBlur,
   invalid,
   describedBy,
+  id,
 }: {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
@@ -140,6 +142,7 @@ export function AddressAutocompleteField({
   return (
     <div ref={containerRef} style={{ position: "relative" }}>
       <input
+        id={id}
         style={invalid ? { ...inputStyle, ...invalidInputStyle } : inputStyle}
         value={value}
         onChange={(e) => handleInputChange(e.target.value)}

@@ -30,9 +30,16 @@ const JUMP = [
 // table.
 const WATER_HARDNESS = [
   {
-    area: "Park City, Heber, Midway, Sundance",
-    supplier: "Mountain Regional Water",
-    hardness: "≈300 mg/L (≈17.5 gpg)",
+    area: "Park City (inside city limits)",
+    supplier: "Park City Water Department",
+    hardness:
+      "161–415 mg/L (9–24 gpg) in quarterly readings across eight sampling areas, Q4 2025–Q3 2026",
+    classification: "Very hard (31 of 32 readings)",
+  },
+  {
+    area: "Areas served by Mountain Regional Water District (Summit County)",
+    supplier: "Mountain Regional Water District",
+    hardness: "≈300 mg/L (≈17.5 gpg), per its published note (undated)",
     classification: "Very hard",
   },
   {
@@ -120,7 +127,7 @@ export default async function ServiceAreasPage() {
 
       {cityPages.length > 0 && (
         <section className="mkt-section" aria-label="City pages">
-          <h2>Cities we’ve worked in</h2>
+          <h2>Cities with their own page</h2>
           <p>
             {cityPages.map((c, i) => (
               <span key={c.slug}>
@@ -225,6 +232,9 @@ export default async function ServiceAreasPage() {
               It is why we don’t read a clean evaporator in spring as evidence
               the machine will stay clean through the year.
             </p>
+            <p>
+              We’ve also cleaned in Cottonwood Heights and South Salt Lake.
+            </p>
           </AccordionItem>
 
           <AccordionItem
@@ -234,20 +244,25 @@ export default async function ServiceAreasPage() {
           >
             <p>
               Yes. We service Park City, Heber City, Midway, and Sundance. Park
-              City is one of our denser areas, and machines up there face the
-              hardest water we deal with anywhere in our service radius.
+              City is one of our denser areas, and the water there is very hard.
             </p>
             <p>
-              That’s documented rather than estimated. Mountain Regional Water,
-              the Summit County district supplying much of the Park City area,
-              states its hardness at roughly 300 mg/L as calcium carbonate,
-              about 17.5 grains per gallon. Anything above 10.5 grains per gallon
-              is classified as very hard.
+              That’s documented rather than estimated. The Park City Water
+              Department tests hardness quarterly at eight sampling areas and
+              publishes the results. From the fourth quarter of 2025 through the
+              third quarter of 2026, readings ranged from 161 to 415 mg/L, about
+              9 to 24 grains per gallon, and 31 of the 32 readings were above 10.5
+              grains per gallon, the point where the USGS classifies water as
+              very hard. Separately, Mountain Regional Water District, a Summit
+              County water district, publishes a note putting its water at roughly
+              300 mg/L as calcium carbonate, about 17.5 grains per gallon. That
+              document is undated.
             </p>
             <p>
-              Scale accumulates faster at that level, which is why machines in
+              Scale accumulates faster at those levels, which is why machines in
               this corridor often need attention sooner than the same unit would
-              in the valley.
+              in the valley. <Link href="/service-areas/park-city">Park City
+              details</Link>.
             </p>
             <p>
               There’s a second pattern here worth naming. A lot of these are
@@ -256,6 +271,10 @@ export default async function ServiceAreasPage() {
               water through a reservoir nobody opens for weeks, and a machine
               shut off and drained improperly sits wet. Both produce biofilm
               faster than a house that’s lived in year-round.
+            </p>
+            <p>
+              We’ve also completed cleanings in Kamas and Peoa, in the same
+              Summit County corridor.
             </p>
             <p>
               <Link href="/troubleshooting#how-often">
@@ -295,6 +314,9 @@ export default async function ServiceAreasPage() {
               arrives at a given house isn’t one published number. The condition
               of the evaporator tells us more than a city average does.
             </p>
+            <p>
+              We’ve also completed cleanings in Eden, Morgan, and Henefer.
+            </p>
           </AccordionItem>
 
           <AccordionItem
@@ -327,6 +349,12 @@ export default async function ServiceAreasPage() {
             <p>
               Kaysville and Ogden are included in our radius. If you’re unsure
               whether you’re inside it, call or text and we’ll tell you.
+            </p>
+            <p>
+              We’ve also cleaned in American Fork, Mapleton, Springville, and
+              Sandy. Mapleton City’s and Springville City’s 2025 water quality
+              reports don’t state a hardness figure, so we don’t quote one for
+              them.
             </p>
             <p>
               <Link href="/ice-machine-cleaning">What a cleaning includes</Link>.
@@ -431,6 +459,7 @@ export default async function ServiceAreasPage() {
 
       <Sources
         links={[
+          SOURCE_LINKS.parkCityQuality,
           SOURCE_LINKS.mountainRegional,
           SOURCE_LINKS.slcDpu2025,
           SOURCE_LINKS.ogden2025,
