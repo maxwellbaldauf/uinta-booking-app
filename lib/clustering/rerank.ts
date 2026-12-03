@@ -32,6 +32,8 @@ export type RawSlot = {
 
 const RERANK_TIMEOUT_MS = 2000;
 const MAX_PRICED_LOCATIONS = 25;
+const RETRY_ATTEMPTS = 2;
+const RETRY_BACKOFF_MS = [150];
 
 function haversineMiles(a: LatLng, b: LatLng): number {
   const R = 3958.8;
@@ -41,8 +43,6 @@ function haversineMiles(a: LatLng, b: LatLng): number {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-const RETRY_ATTEMPTS = 2;
-const RETRY_BACKOFF_MS = [150];
 
 type DayBest = { seconds: number; arrivalBlock: number };
 
@@ -63,45 +63,47 @@ async function computeRerankedOrder(
   signal: AbortSignal
 ): Promise<RawSlot[]> {
   const byLocation = new Map<string, LatLng>();
+  const nearestKeyByDay = new Map<string, { key: string; miles: number }>();
   for (const job of nearbyJobs) {
-    byLocation.set(locationKey(job), { lat: job.lat, lng: job.lng });
+    const key = locationKey(job);
+    byLocation.set(key, { lat: job.lat, lng: job.lng });
+    const miles = haversineMiles(target, job);
+    const best = nearestKeyByDay.get(job.scheduledDate);
+    if (!best || miles < best.miles) nearestKeyByDay.set(job.scheduledDate, { key, miles });
   }
   // One lookup prices at most the 25 scheduled-job locations nearest the
   // customer in a straight line (a single <=25-element request), not every
   // scheduled job in the window — the paid element count per lookup is capped
   // no matter how full the calendar gets. Days whose only neighbors are
-  // farther than that simply sort after days with a priced neighbor.
-  const nearest = Array.from(byLocation.entries())
+  // farther than that simply sort after days with a priced neighbor. Every day's own nearest job is
+  // priced first (so a dense route day can't crowd the other days out of the ranking), then the
+  // remaining slots go to the nearest locations overall.
+  const all = Array.from(byLocation.entries())
     .map(([key, loc]) => ({ key, loc, miles: haversineMiles(target, loc) }))
-    .sort((a, b) => a.miles - b.miles)
-    .slice(0, MAX_PRICED_LOCATIONS);
+    .sort((a, b) => a.miles - b.miles);
+  const perDay = new Set(Array.from(nearestKeyByDay.values()).map((v) => v.key));
+  const picked = all.filter((c) => perDay.has(c.key)).slice(0, MAX_PRICED_LOCATIONS);
+  const pickedKeys = new Set(picked.map((c) => c.key));
+  const nearest = picked.concat(all.filter((c) => !pickedKeys.has(c.key)).slice(0, MAX_PRICED_LOCATIONS - picked.length));
   const locationKeys = nearest.map((c) => c.key);
   const locations = nearest.map((c) => c.loc);
 
-  const chunks: { keys: string[]; locs: LatLng[] }[] = [];
-  for (let i = 0; i < locations.length; i += 25) {
-    chunks.push({ keys: locationKeys.slice(i, i + 25), locs: locations.slice(i, i + 25) });
-  }
-
-  // Chunks are independent — run them concurrently rather than one at a
-  // time, since each one eats into the same tight 2s budget.
+  // MAX_PRICED_LOCATIONS <= 25, so this is always one request. The first attempt reserves the budget;
+  // a retry after a 5xx must not reserve (and count) the same elements again.
   const driveSecondsByLocation = new Map<string, number>();
-  await Promise.all(
-    chunks.map(async ({ keys, locs }) => {
-      const durations = await withRetry(() => getDrivingDurations(target, locs, { signal }), {
-        attempts: RETRY_ATTEMPTS,
-        backoffMs: RETRY_BACKOFF_MS,
-        // Once the overall budget has already fired, a "retryable" error is
-        // pointless to retry — the result will be discarded either way, and
-        // retrying would only burn an extra paid Route Matrix call for it.
-        isRetryable: (err) => !signal.aborted && isRetryableRouteMatrixError(err),
-      });
-      for (let j = 0; j < locs.length; j++) {
-        const seconds = durations.get(j);
-        if (seconds != null) driveSecondsByLocation.set(keys[j], seconds);
-      }
-    })
-  );
+  let attempt = 0;
+  const durations = await withRetry(() => getDrivingDurations(target, locations, { signal, reserved: attempt++ > 0 }), {
+    attempts: RETRY_ATTEMPTS,
+    backoffMs: RETRY_BACKOFF_MS,
+    // Once the overall budget has already fired, a "retryable" error is
+    // pointless to retry — the result will be discarded either way, and
+    // retrying would only burn an extra paid Route Matrix call for it.
+    isRetryable: (err) => !signal.aborted && isRetryableRouteMatrixError(err),
+  });
+  for (let j = 0; j < locations.length; j++) {
+    const seconds = durations.get(j);
+    if (seconds != null) driveSecondsByLocation.set(locationKeys[j], seconds);
+  }
 
   const bestByDay = new Map<string, DayBest>();
   for (const job of nearbyJobs) {

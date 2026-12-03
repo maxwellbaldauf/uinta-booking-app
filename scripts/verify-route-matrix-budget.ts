@@ -126,6 +126,8 @@ async function main() {
   } catch {
     threw = true;
   }
+  // The alert email + its bookkeeping run after the response, off the customer's request path.
+  await new Promise((res) => setTimeout(res, 8000));
   rows = await usage();
   check("budget hit => no error to the customer", !threw);
   check("budget hit => SQL order, Google never called", sameOrder(r) && googleRequests.length === 0);
