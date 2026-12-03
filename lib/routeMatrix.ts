@@ -8,6 +8,7 @@
 // copy, tuned to its own latency budget (this one serves a real customer
 // waiting synchronously on the booking/reschedule slot picker).
 
+import { after } from "next/server";
 import { createAdminClient } from "./supabase/admin";
 import { getBusiness } from "./tenant/business";
 import { sendRouteMatrixBudgetAlert } from "./email/routeMatrixBudgetAlert";
@@ -70,6 +71,24 @@ async function noteUsage(kind: "fallback" | "alerted"): Promise<void> {
   }
 }
 
+// Work that must not delay the customer's slot picker (the alert email, counter bookkeeping): run it
+// after the response on the platform (after() keeps a serverless function alive for it), or just
+// run it in the background when there is no request scope (scripts, tests).
+function runAfterResponse(task: () => Promise<unknown>): void {
+  const safe = async () => {
+    try {
+      await task();
+    } catch (err) {
+      console.warn("route matrix: background bookkeeping failed", err instanceof Error ? err.message : err);
+    }
+  };
+  try {
+    after(safe);
+  } catch {
+    void safe();
+  }
+}
+
 async function reserveElements(elements: number): Promise<void> {
   const budget = dailyBudget();
   let row: { allowed: boolean; first_denial: boolean; used_today: number } | undefined;
@@ -91,9 +110,12 @@ async function reserveElements(elements: number): Promise<void> {
   if (!row) throw new RouteMatrixBudgetError("Route Matrix usage counter returned nothing", "counter_error");
   if (!row.allowed) {
     if (row.first_denial) {
-      // First refusal today: tell the owner once. Best effort.
-      const sent = await sendRouteMatrixBudgetAlert({ caller: CALLER, requested: elements, usedToday: row.used_today, budget });
-      if (sent) await noteUsage("alerted");
+      // First refusal today: tell the owner once, off the request path (the picker has a 2 s budget
+      // and must not wait on an email). Best effort.
+      runAfterResponse(async () => {
+        const sent = await sendRouteMatrixBudgetAlert({ caller: CALLER, requested: elements, usedToday: row!.used_today, budget });
+        if (sent) await noteUsage("alerted");
+      });
     }
     throw new RouteMatrixBudgetError(`Route Matrix daily budget reached (${row.used_today}/${budget})`, "daily_budget");
   }
@@ -151,10 +173,14 @@ export function isRetryableRouteMatrixError(err: unknown): boolean {
 // with an error status/no-route condition is simply absent from the result
 // rather than failing the whole call. `opts.signal` should always be passed
 // here from a caller enforcing its own overall timeout budget.
+//
+// Budget: one logical lookup is reserved ONCE. A caller that retries passes `reserved: true` on the
+// retry attempts (after the first) so a transient 5xx doesn't charge the same elements twice. A
+// signal that has already fired is honoured before anything is reserved or billed.
 export async function getDrivingDurations(
   origin: LatLng,
   destinations: LatLng[],
-  opts?: { signal?: AbortSignal }
+  opts?: { signal?: AbortSignal; reserved?: boolean }
 ): Promise<Map<number, number>> {
   if (destinations.length === 0) return new Map();
   if (process.env.ROUTE_MATRIX_PAID_CALLS !== "1") {
@@ -167,7 +193,10 @@ export async function getDrivingDurations(
       `getDrivingDurations: chunk destinations to ${MAX_DESTINATIONS_PER_CALL} or fewer before calling`
     );
   }
-  await reserveElements(destinations.length);
+  if (opts?.signal?.aborted) throw new RouteMatrixError("Route Matrix lookup aborted before it started", null);
+  if (!opts?.reserved) await reserveElements(destinations.length);
+  // The reservation can take a moment; if the caller's deadline passed meanwhile, don't bill Google.
+  if (opts?.signal?.aborted) throw new RouteMatrixError("Route Matrix lookup aborted before the request", null);
 
   const body = {
     origins: [
@@ -193,12 +222,13 @@ export async function getDrivingDurations(
       signal: opts?.signal,
     });
   } catch (err) {
-    void noteUsage("fallback");
+    // The caller's own deadline firing is not a Google failure.
+    if (!opts?.signal?.aborted) runAfterResponse(() => noteUsage("fallback"));
     throw new RouteMatrixError(`Route Matrix request failed: ${(err as Error).message}`, null);
   }
 
   if (!res.ok) {
-    void noteUsage("fallback");
+    runAfterResponse(() => noteUsage("fallback"));
     const text = await res.text().catch(() => "");
     throw new RouteMatrixError(`Route Matrix request failed: ${res.status} ${text}`, res.status);
   }
