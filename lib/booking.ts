@@ -13,6 +13,7 @@ import {
 import { signBookingContext } from "@/lib/bookingContext";
 import { matchCustomerByEmailOrPhone, normalizePhone, type MatchedCustomer } from "@/lib/customers";
 import { parseHeardAbout, type HeardAboutAnswer } from "@/lib/heardAbout";
+import { parseAdAttribution } from "@/lib/adAttribution";
 import { getEffectivePriceCents, machineCountOf } from "@/lib/pricing";
 import { agreementIsCurrentFor, agreementVersionFor, type AgreementFrequency, type FrequencyLine } from "@/lib/agreement";
 import { acceptanceFields, loadCustomerAgreement } from "@/lib/agreementFrequency";
@@ -398,6 +399,9 @@ export type CreateBookingInput = {
   // The "How did you hear about us?" answer. Untrusted: re-validated, and only
   // used when the server finds this customer owes one (see heardAboutRequired).
   heardAbout?: unknown;
+  // Ad-click tags (utm_* / fbclid) from the landing URL. Untrusted: re-parsed to the five known keys.
+  // Saved once on the customer; never changes anything the customer sees.
+  adAttribution?: unknown;
 };
 
 export type CreateBookingResult = {
@@ -459,6 +463,8 @@ export async function createBookingRecord(
   if (!fresh) {
     throw new SlotUnavailableError("That time was just taken. Please choose another.");
   }
+
+  const adAttribution = parseAdAttribution(input.adAttribution);
 
   // --- "how did you hear about us" (first-time bookers only; never overwritten) ---
   // The server decides whether it's required. If it is and the answer is missing
@@ -571,11 +577,22 @@ export async function createBookingRecord(
         ...(heardAbout
           ? { heard_about_source: heardAbout.source, heard_about_detail: heardAbout.detail }
           : {}),
+        ...(adAttribution ? { ad_attribution: adAttribution } : {}),
       })
       .select("id")
       .single();
     if (error || !data) throw new Error(`Could not create your account: ${error?.message}`);
     customerId = data.id;
+  }
+
+  // A matched customer with no tags yet (e.g. a lead from before this booking) gets them once; never overwritten.
+  if (adAttribution && matched) {
+    const { error: adError } = await supabase
+      .from("customers")
+      .update({ ad_attribution: adAttribution })
+      .eq("id", customerId)
+      .is("ad_attribution", null);
+    if (adError) console.error("could not save ad attribution", adError.message);
   }
 
   // A matched bare lead who just answered: store it now, before the job/payment

@@ -9,6 +9,7 @@ import { ContactStep } from "./ContactStep";
 import { AgreementStep } from "./AgreementStep";
 import { HeardAboutStep } from "./HeardAboutStep";
 import type { HeardAboutAnswer } from "@/lib/heardAbout";
+import { readStoredAttribution } from "@/lib/adAttribution";
 import { SlotStep, type OfferedSlotView } from "./SlotStep";
 import { DeadEndNotice, type DeadEndKind } from "./DeadEndNotice";
 import { BookedConfirmation } from "./BookedConfirmation";
@@ -323,6 +324,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         // The daily-quotes opt-in is no longer offered on /book.
         quotesOptIn: false,
         heardAbout: answerOverride ?? heardAbout ?? undefined,
+        adAttribution: readStoredAttribution() ?? undefined,
       });
       setResult(res);
 

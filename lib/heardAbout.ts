@@ -3,13 +3,13 @@
 // are stable machine keys, not display labels, so wording can change later
 // without a data migration; the field app keeps its own copy of the labels for
 // the dashboard tally. Dependency-free on purpose (client + server import it).
-// Matches the CHECK constraints in uinta-field-app migration 016.
+// Matches the CHECK constraints in uinta-field-app migrations 016 + 042.
 
 export const HEARD_ABOUT_OPTIONS = [
-  { key: "facebook_group", label: "Facebook Group Post" },
   { key: "google_search", label: "Google Search" },
   { key: "ai_search", label: "AI Search Recommendation (Claude, ChatGPT, Gemini, etc)" },
   { key: "social_media", label: "Social Media post" },
+  { key: "facebook_ig_ad", label: "Facebook or Instagram ad" },
   { key: "referral", label: "Referral" },
   { key: "other", label: "Other" },
 ] as const;

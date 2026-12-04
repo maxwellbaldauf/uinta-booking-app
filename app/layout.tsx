@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { SITE_ORIGIN } from "@/lib/site";
 import { inter, tenorSans } from "./fonts";
 import "./globals.css";
+import { AttributionCapture } from "@/components/AttributionCapture";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),
@@ -27,6 +28,7 @@ export default function RootLayout({
     // utils/disable-smooth-scroll.js.
     <html lang="en" data-scroll-behavior="smooth">
       <body className={`${inter.variable} ${tenorSans.variable}`}>
+        <AttributionCapture />
         {children}
       </body>
     </html>
