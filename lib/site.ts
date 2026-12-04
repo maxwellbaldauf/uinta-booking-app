@@ -92,7 +92,7 @@ export const PAGE_UPDATED = {
   about: { display: "December 2026", iso: "2026-12-02" },
   reviews: { display: "December 2, 2026", iso: "2026-12-02" },
   terms: { display: "September 30, 2026", iso: "2026-09-30" },
-  privacy: { display: "October 1, 2026", iso: "2026-10-01" },
+  privacy: { display: "December 3, 2026", iso: "2026-12-03" },
 } as const;
 
 // Legal pages, linked from the footer's bottom line rather than the main

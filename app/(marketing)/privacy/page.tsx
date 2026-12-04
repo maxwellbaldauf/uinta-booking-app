@@ -139,6 +139,15 @@ export default function PrivacyPage() {
             receive the address text you type.
           </li>
           <li>
+            <strong>Ad campaign tags:</strong> if you arrive from one of our
+            ad links, the address can carry campaign tags (such as the
+            campaign name and, for Facebook or Instagram ads, a click
+            identifier). We keep them in your browser for that visit only,
+            without cookies, and if you book we save them with your booking
+            so we can tell which ads lead to bookings. They are not shared
+            with anyone and do not change what you see.
+          </li>
+          <li>
             <strong>Browser storage:</strong> the chat assistant and payment
             pages keep a small amount of information in your browser’s
             session storage (for example, the current chat conversation) so
