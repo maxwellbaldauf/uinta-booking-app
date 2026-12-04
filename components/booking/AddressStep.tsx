@@ -46,6 +46,7 @@ export function AddressStep({
   machineChoice,
   onMachineChoice,
   basePriceCents,
+  complimentary,
   onSubmit,
 }: {
   initialAddress?: string;
@@ -54,6 +55,7 @@ export function AddressStep({
   machineChoice: MachineChoice | null;
   onMachineChoice: (choice: MachineChoice) => void;
   basePriceCents: number | null;
+  complimentary?: boolean;
   onSubmit: (address: string, machineCount: 1 | 2) => void;
 }) {
   const [address, setAddress] = useState(initialAddress ?? "");
@@ -89,7 +91,9 @@ export function AddressStep({
         <h1 style={{ fontSize: 22, margin: 0 }}>Book a cleaning</h1>
         {basePriceCents != null && (
           <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0", fontSize: 14 }}>
-            {formatUsdWhole(basePriceCents)} per machine. Nothing charged today.
+            {complimentary
+              ? `Your first cleaning is complimentary. After that, cleanings are ${formatUsdWhole(basePriceCents)} per machine per visit.`
+              : `${formatUsdWhole(basePriceCents)} per machine. Nothing charged today.`}
           </p>
         )}
       </div>

@@ -10,6 +10,7 @@ import { AgreementStep } from "./AgreementStep";
 import { HeardAboutStep } from "./HeardAboutStep";
 import type { HeardAboutAnswer } from "@/lib/heardAbout";
 import { readStoredAttribution } from "@/lib/adAttribution";
+import { InfluencerLinkMessage } from "./InfluencerLinkMessage";
 import { SlotStep, type OfferedSlotView } from "./SlotStep";
 import { DeadEndNotice, type DeadEndKind } from "./DeadEndNotice";
 import { BookedConfirmation } from "./BookedConfirmation";
@@ -57,7 +58,9 @@ type Availability = {
 
 type Chosen = { slot: OfferedSlotView; useExistingCard: boolean };
 
-export function BookingFlow({ basePriceCents }: { basePriceCents: number | null }) {
+export function BookingFlow({ basePriceCents, influencerToken }: { basePriceCents: number | null; influencerToken?: string }) {
+  const complimentary = !!influencerToken;
+  const [linkBlocked, setLinkBlocked] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("address");
   const [details, setDetails] = useState<BookingDetails>(EMPTY_DETAILS);
   const [machineChoice, setMachineChoice] = useState<MachineChoice | null>(null);
@@ -325,8 +328,13 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         quotesOptIn: false,
         heardAbout: answerOverride ?? heardAbout ?? undefined,
         adAttribution: readStoredAttribution() ?? undefined,
+        influencerToken,
       });
       setResult(res);
+      if (!res.ok && res.linkInvalid) {
+        setLinkBlocked(res.error);
+        return;
+      }
 
       if (res.ok) {
         setStep("done");
@@ -371,7 +379,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
       setError(res.error);
       setStep("slots");
     },
-    [fetchAvailability, agreementAccepted, heardAbout]
+    [fetchAvailability, agreementAccepted, heardAbout, influencerToken]
   );
 
   function handleSlotContinue(slot: OfferedSlotView) {
@@ -427,6 +435,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         machineChoice={machineChoice}
         onMachineChoice={setMachineChoice}
         basePriceCents={basePriceCents}
+        complimentary={complimentary}
         onSubmit={handleAddress}
       />
     );
@@ -487,6 +496,8 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
     );
   }
 
+  if (linkBlocked) return <InfluencerLinkMessage message={linkBlocked} />;
+
   if (step === "slots" && availability) {
     return (
       <SlotStep
@@ -495,6 +506,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
         basePriceCents={basePriceCents}
         machineCount={availability.machineCount}
         priceCents={availability.priceCents}
+        complimentary={complimentary}
         initialSelected={chosen?.slot ?? null}
         busy={busy}
         error={error}
@@ -588,7 +600,7 @@ export function BookingFlow({ basePriceCents }: { basePriceCents: number | null 
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
         <h1 style={{ fontSize: 22, margin: 0 }}>Payment</h1>
         <p style={{ color: "var(--color-fg-muted)", margin: 0 }}>
-          We charge your card after each visit — nothing now.
+          {complimentary ? "Your first cleaning is complimentary. We save your card for future visits; it is not charged today." : "We charge your card after each visit — nothing now."}
         </p>
         {error && <ErrorBanner>{error}</ErrorBanner>}
         <PaymentSetup

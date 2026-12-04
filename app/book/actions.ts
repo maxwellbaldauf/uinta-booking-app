@@ -6,6 +6,7 @@ import {
   AgreementRequiredError,
   ContactValidationError,
   SourceRequiredError,
+  InfluencerLinkError,
   MultiMachineError,
   type CreateBookingInput,
   type CreateBookingResult,
@@ -13,7 +14,7 @@ import {
 
 export type CreateBookingResponse =
   | { ok: true; booking: CreateBookingResult }
-  | { ok: false; error: string; slotTaken?: boolean; agreementRequired?: boolean; contactInvalid?: boolean; sourceRequired?: boolean };
+  | { ok: false; error: string; slotTaken?: boolean; agreementRequired?: boolean; contactInvalid?: boolean; sourceRequired?: boolean; linkInvalid?: boolean };
 
 // Terminal step of the booking flow (spec §1 step 7). Re-validates geocode,
 // service area, and slot availability server-side, then creates the
@@ -38,6 +39,9 @@ export async function createBooking(
       // Missing / invalid "how did you hear about us" — back to that step, with
       // everything else they entered still in place.
       return { ok: false, error: err.message, sourceRequired: true };
+    }
+    if (err instanceof InfluencerLinkError) {
+      return { ok: false, error: err.message, linkInvalid: true };
     }
     if (err instanceof MultiMachineError) {
       return { ok: false, error: err.message };
