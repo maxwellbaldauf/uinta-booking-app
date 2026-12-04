@@ -14,6 +14,7 @@ export function SlotStep({
   basePriceCents,
   machineCount,
   priceCents,
+  complimentary,
   initialSelected,
   busy,
   error,
@@ -27,6 +28,8 @@ export function SlotStep({
   machineCount: number;
   // The per-visit total the server worked out for this booking (preferred over basePriceCents).
   priceCents: number | null;
+  // Private influencer link: the first visit is free, so the visit price shown is $0.
+  complimentary?: boolean;
   // The window picked before (coming back from the contact step) stays selected.
   initialSelected?: OfferedSlotView | null;
   busy: boolean;
@@ -47,7 +50,11 @@ export function SlotStep({
             ? "We'll give you a 3-hour arrival window."
             : "We'll give you a 90-minute arrival window."}
         </p>
-        {totalCents != null && (
+        {complimentary ? (
+          <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
+            Your first cleaning: $0 (complimentary), about {machineCount > 1 ? "two hours" : "an hour"}.
+          </p>
+        ) : totalCents != null && (
           <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
             {machineCount > 1
               ? `Cleaning is ${formatUsdWhole(totalCents)} per visit for ${machineCount} machines, about two hours.`

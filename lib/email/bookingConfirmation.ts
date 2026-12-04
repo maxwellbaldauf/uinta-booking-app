@@ -106,7 +106,7 @@ export async function buildBookingConfirmationEmail(
   const priceText = formatUsd(job.quoted_price_cents ?? settings.base_price_cents);
   const address = property?.address ?? "";
   const machines = property?.machine_count ?? 1;
-  const priceLine = machines > 1 ? `${priceText} per visit (${machines} machines)` : `${priceText} per visit`;
+  const priceLine = job.quoted_price_cents === 0 ? "Complimentary first cleaning" : machines > 1 ? `${priceText} per visit (${machines} machines)` : `${priceText} per visit`;
   const name = customer.full_name?.trim() || "there";
 
   const baseUrl = await getAppBaseUrl();

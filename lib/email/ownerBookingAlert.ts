@@ -116,7 +116,7 @@ export async function buildOwnerBookingAlert(
       : property?.service_type === "residential"
         ? "Residential"
         : "—";
-  const price = formatUsd(
+  const price = job.quoted_price_cents === 0 ? "Complimentary first cleaning (influencer link)" : formatUsd(
     job.quoted_price_cents ??
       getEffectivePriceCents(
         {

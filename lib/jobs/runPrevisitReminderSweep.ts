@@ -142,7 +142,7 @@ export function buildReminderContent(params: {
     params.job.quoted_price_cents ?? getEffectivePriceCents(property, params.tiers);
   const machines = property.machine_count ?? 1;
   const priceText = `$${(priceCents / 100).toFixed(2)}`;
-  const priceLine = machines > 1 ? `${priceText} per visit (${machines} machines)` : `${priceText} per visit`;
+  const priceLine = priceCents === 0 ? "Complimentary first cleaning" : machines > 1 ? `${priceText} per visit (${machines} machines)` : `${priceText} per visit`;
   const manageUrl = params.job.access_token
     ? `${params.appBaseUrl}/visit/${params.job.access_token}`
     : params.appBaseUrl;

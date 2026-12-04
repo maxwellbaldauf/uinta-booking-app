@@ -8,6 +8,8 @@ import Link from "next/link";
 import { NAP } from "@/lib/site";
 import { formatUsdWhole, getSettings } from "@/lib/settings";
 import { pageMetadata } from "@/lib/seo";
+import { InfluencerLinkMessage } from "@/components/booking/InfluencerLinkMessage";
+import { cleanInfluencerToken, lookupInfluencerLink } from "@/lib/influencerLinks";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +20,19 @@ export const metadata = pageMetadata({
   path: "/book",
 });
 
-export default async function BookPage() {
+export default async function BookPage({ searchParams }: { searchParams: Promise<{ i?: string | string[] }> }) {
+  // A private influencer link (?i=). Valid = the flow shows the complimentary first cleaning; any other state (or a
+  // present-but-bad token) shows a calm message. No link at all = the normal page, unchanged.
+  const rawI = (await searchParams).i;
+  const iParam = Array.isArray(rawI) ? rawI[0] : rawI;
+  let influencerToken: string | undefined;
+  let linkProblem = false;
+  if (iParam !== undefined) {
+    const token = cleanInfluencerToken(iParam);
+    const state = token ? await lookupInfluencerLink(token).catch(() => ({ state: "invalid" as const })) : { state: "invalid" as const };
+    if (token && state.state === "valid") influencerToken = token;
+    else linkProblem = true;
+  }
   let basePriceCents: number | null = null;
   try {
     const settings = await getSettings();
@@ -32,7 +46,7 @@ export default async function BookPage() {
     <>
       <BrandBar />
       <main className="page" data-clarity-mask="true">
-        <BookingFlow basePriceCents={basePriceCents} />
+        {linkProblem ? <InfluencerLinkMessage /> : <BookingFlow basePriceCents={basePriceCents} influencerToken={influencerToken} />}
       </main>
       <PageInfo heading="How a cleaning works">
         <p style={{ margin: "0 0 var(--space-2)" }}>

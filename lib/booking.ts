@@ -14,6 +14,7 @@ import { signBookingContext } from "@/lib/bookingContext";
 import { matchCustomerByEmailOrPhone, normalizePhone, type MatchedCustomer } from "@/lib/customers";
 import { parseHeardAbout, type HeardAboutAnswer } from "@/lib/heardAbout";
 import { parseAdAttribution } from "@/lib/adAttribution";
+import { claimInfluencerLink, cleanInfluencerToken, finalizeInfluencerLink, releaseInfluencerLink } from "@/lib/influencerLinks";
 import { getEffectivePriceCents, machineCountOf } from "@/lib/pricing";
 import { agreementIsCurrentFor, agreementVersionFor, type AgreementFrequency, type FrequencyLine } from "@/lib/agreement";
 import { acceptanceFields, loadCustomerAgreement } from "@/lib/agreementFrequency";
@@ -40,6 +41,10 @@ import { syncJobCalendar } from "@/lib/calendarSync";
 import { NAP } from "@/lib/site";
 
 export class SlotUnavailableError extends Error {}
+
+// The private influencer link is invalid / used / expired / revoked, or the person is already a customer. Never falls
+// back to a free booking; the action maps it to a calm message with a link to book normally.
+export class InfluencerLinkError extends Error {}
 
 // Three or more ice machines are not booked online (the customer calls or texts).
 export class MultiMachineError extends Error {}
@@ -402,6 +407,9 @@ export type CreateBookingInput = {
   // Ad-click tags (utm_* / fbclid) from the landing URL. Untrusted: re-parsed to the five known keys.
   // Saved once on the customer; never changes anything the customer sees.
   adAttribution?: unknown;
+  // Private influencer link token (?i= on /book). Present = the first cleaning is complimentary, but ONLY if the server
+  // claims the link (single use, unexpired, unrevoked) and this is a new customer.
+  influencerToken?: unknown;
 };
 
 export type CreateBookingResult = {
@@ -411,8 +419,28 @@ export type CreateBookingResult = {
   blockLabel: string;
 };
 
-export async function createBookingRecord(
-  input: CreateBookingInput
+// Wrapper: a booking through an influencer link first CLAIMS the link atomically (two racing bookings cannot both get it),
+// and releases the claim if the booking then fails for any reason. Without a token this is exactly the normal booking.
+export async function createBookingRecord(input: CreateBookingInput): Promise<CreateBookingResult> {
+  if (input.influencerToken === undefined || input.influencerToken === null || input.influencerToken === "") {
+    return createBookingRecordInner(input, null);
+  }
+  const token = cleanInfluencerToken(input.influencerToken);
+  const linkId = token ? await claimInfluencerLink(token) : null;
+  if (!linkId) {
+    throw new InfluencerLinkError("This booking link has already been used or is no longer valid. You can book a cleaning normally.");
+  }
+  try {
+    return await createBookingRecordInner(input, linkId);
+  } catch (err) {
+    await releaseInfluencerLink(linkId);
+    throw err;
+  }
+}
+
+async function createBookingRecordInner(
+  input: CreateBookingInput,
+  influencerLinkId: string | null
 ): Promise<CreateBookingResult> {
   const { details, chosenSlot } = input;
 
@@ -441,6 +469,10 @@ export async function createBookingRecord(
 
   const settings = await getSettings();
   const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
+  // The free first cleaning is for NEW customers only: an existing (non-lead) customer is sent to contact us.
+  if (influencerLinkId && matched && (await readLeadState(matched, { ignoreStripeId: true })).real) {
+    throw new InfluencerLinkError(`This link is for new customers. It looks like you already have an account with us. Please call or text ${NAP.phoneDisplay} and we'll help.`);
+  }
   const machines = await resolveMachines(matched, details, { lat: geo.lat, lng: geo.lng }, input.machineCount);
   if (machines.machineCount > MAX_ONLINE_MACHINES) {
     throw new MultiMachineError(`We book three or more machines by phone. Please call or text ${NAP.phoneDisplay}.`);
@@ -578,6 +610,7 @@ export async function createBookingRecord(
           ? { heard_about_source: heardAbout.source, heard_about_detail: heardAbout.detail }
           : {}),
         ...(adAttribution ? { ad_attribution: adAttribution } : {}),
+        ...(influencerLinkId ? { influencer_link_id: influencerLinkId } : {}),
       })
       .select("id")
       .single();
@@ -593,6 +626,11 @@ export async function createBookingRecord(
       .eq("id", customerId)
       .is("ad_attribution", null);
     if (adError) console.error("could not save ad attribution", adError.message);
+  }
+
+  if (influencerLinkId && matched) {
+    const { error: infError } = await supabase.from("customers").update({ influencer_link_id: influencerLinkId }).eq("id", customerId).is("influencer_link_id", null);
+    if (infError) console.error("could not save influencer link on customer", infError.message);
   }
 
   // A matched bare lead who just answered: store it now, before the job/payment
@@ -796,7 +834,8 @@ export async function createBookingRecord(
       // reminder / backlog payment would quote a different price than what
       // the property record says, since those all trust quoted_price_cents
       // as the source of truth rather than recomputing live.
-      quoted_price_cents: getEffectivePriceCents(
+      is_complimentary: !!influencerLinkId,
+      quoted_price_cents: influencerLinkId ? 0 : getEffectivePriceCents(
         // A reused property keeps its stored price and machine count; a new or
         // converted one is priced from this booking.
         reused && machines.existing && reused.id === machines.existing.id
@@ -819,6 +858,7 @@ export async function createBookingRecord(
     throw new Error(`Could not book the visit: ${jobError?.message}`);
   }
   const jobId = (job as { id: string }).id;
+  if (influencerLinkId) await finalizeInfluencerLink(influencerLinkId, customerId, jobId);
 
   // Record the agreement acceptance (or re-acceptance, on a version bump) only
   // now that the booking is real — a job-insert failure above must not leave a

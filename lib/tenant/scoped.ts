@@ -32,6 +32,7 @@ export const TENANT_TABLES = [
   "cluster_suggestion_jobs",
   "cluster_suggestions",
   "contact_submissions",
+  "influencer_links",
   "content_drafts",
   "customer_extra_emails",
   "customers",
@@ -93,14 +94,15 @@ export function scopedAdmin(businessId: string) {
     from(table: TenantTable): ScopedTable {
       return scopedTable(db, table, businessId);
     },
-    rpc(fn: "get_available_slots" | "next_receipt_number", args: Row = {}) {
+    rpc(fn: "get_available_slots" | "next_receipt_number" | "claim_influencer_link", args: Row = {}) {
       // The scope always wins: a p_business_id in the caller's args is a bug
       // (it would silently run the RPC as another business), so refuse it.
       if ("p_business_id" in args) throw new Error("scopedAdmin: p_business_id is set by the scope, not the caller");
       return db.rpc(fn, { ...args, p_business_id: businessId });
     },
     // Stateless helpers that read no tenant rows.
-    rpcGlobal(fn: "haversine_miles", args: Row) {
+    // release / finalize take the link row id (itself business-owned) rather than a business id.
+    rpcGlobal(fn: "haversine_miles" | "release_influencer_link" | "finalize_influencer_link", args: Row) {
       return db.rpc(fn, args);
     },
     // Storage isn't business-partitioned by the client; callers only ever
