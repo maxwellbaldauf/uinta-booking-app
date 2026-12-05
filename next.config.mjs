@@ -11,14 +11,19 @@ const GOOGLE_ADS_CONNECT =
 const GOOGLE_ADS_IMG =
   "https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com https://www.google.com";
 
+// Meta Pixel + Conversions API hosts (Meta's CSP guidance for the Pixel). The
+// server-side Conversions API call is not browser traffic, so it needs nothing here.
+const META_SCRIPT = "https://connect.facebook.net";
+const META_CONNECT = "https://www.facebook.com https://connect.facebook.net";
+
 // CSP allowlist, report-only for now (switches to enforcing once Max verifies
 // a deploy preview with DevTools console open). Domain-allowlist only, no
 // nonces — a nonce forces every page dynamic, which would take the four
 // currently-static marketing pages down with it.
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
-  `script-src 'self' https://js.stripe.com https://maps.googleapis.com https://*.clarity.ms ${GOOGLE_ADS_SCRIPT}`,
-  `connect-src 'self' https://api.stripe.com https://maps.googleapis.com https://*.clarity.ms ${GOOGLE_ADS_CONNECT}`,
+  `script-src 'self' https://js.stripe.com https://maps.googleapis.com https://*.clarity.ms ${GOOGLE_ADS_SCRIPT} ${META_SCRIPT}`,
+  `connect-src 'self' https://api.stripe.com https://maps.googleapis.com https://*.clarity.ms ${GOOGLE_ADS_CONNECT} ${META_CONNECT}`,
   "frame-src https://js.stripe.com",
   `img-src 'self' data: https: ${GOOGLE_ADS_IMG}`,
   "style-src 'self'",

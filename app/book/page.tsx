@@ -1,6 +1,7 @@
 import { BookingFlow } from "@/components/booking/BookingFlow";
 import { BrandBar } from "@/components/BrandBar";
 import { ClarityTag } from "@/components/ClarityTag";
+import { MetaPixel } from "@/components/MetaPixel";
 import { GoogleAdsTag } from "@/components/GoogleAdsTag";
 import { LegalLinks } from "@/components/LegalLinks";
 import { PageInfo } from "@/components/PageInfo";
@@ -71,6 +72,7 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
       <LegalLinks />
       <GoogleAdsTag />
       <ClarityTag />
+      <MetaPixel />
     </>
   );
 }

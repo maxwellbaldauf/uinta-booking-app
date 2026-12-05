@@ -10,6 +10,7 @@ import { AgreementStep } from "./AgreementStep";
 import { HeardAboutStep } from "./HeardAboutStep";
 import type { HeardAboutAnswer } from "@/lib/heardAbout";
 import { readStoredAttribution } from "@/lib/adAttribution";
+import { readMetaCookies, trackMetaLead } from "@/components/MetaPixel";
 import { InfluencerLinkMessage } from "./InfluencerLinkMessage";
 import { SlotStep, type OfferedSlotView } from "./SlotStep";
 import { DeadEndNotice, type DeadEndKind } from "./DeadEndNotice";
@@ -307,6 +308,7 @@ export function BookingFlow({ basePriceCents, influencerToken }: { basePriceCent
     ) => {
       setStep("submitting");
       setError(null);
+      const attribution = readStoredAttribution();
       const res = await createBooking({
         details: {
           fullName: d.fullName,
@@ -327,9 +329,9 @@ export function BookingFlow({ basePriceCents, influencerToken }: { basePriceCent
         // The daily-quotes opt-in is no longer offered on /book.
         quotesOptIn: false,
         heardAbout: answerOverride ?? heardAbout ?? undefined,
-        adAttribution: readStoredAttribution() ?? undefined,
+        adAttribution: attribution ?? undefined,
         influencerToken,
-      });
+      }, readMetaCookies(attribution?.fbclid));
       setResult(res);
       if (!res.ok && res.linkInvalid) {
         setLinkBlocked(res.error);
@@ -337,6 +339,9 @@ export function BookingFlow({ basePriceCents, influencerToken }: { basePriceCent
       }
 
       if (res.ok) {
+        // Browser half of the Meta Lead (the server sent its half before returning); only when the
+        // server issued an event id, i.e. a saved first-time booking, never an influencer-link one.
+        if (res.booking.metaEventId) trackMetaLead(res.booking.metaEventId);
         setStep("done");
         return;
       }

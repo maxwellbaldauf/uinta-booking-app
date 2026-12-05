@@ -1,5 +1,8 @@
 "use server";
 
+import { headers } from "next/headers";
+import { isMetaHostAllowed } from "@/lib/meta";
+import { cleanMetaCookie, newMetaEventId, sendMetaLead } from "@/lib/metaCapi";
 import {
   createBookingRecord,
   SlotUnavailableError,
@@ -13,7 +16,9 @@ import {
 } from "@/lib/booking";
 
 export type CreateBookingResponse =
-  | { ok: true; booking: CreateBookingResult }
+  // metaEventId: set only when a Meta Lead event was (or should be) reported for this booking; the
+  // browser fires its Pixel Lead with the same id so Meta deduplicates the two.
+  | { ok: true; booking: Omit<CreateBookingResult, "metaLead"> & { metaEventId: string | null } }
   | { ok: false; error: string; slotTaken?: boolean; agreementRequired?: boolean; contactInvalid?: boolean; sourceRequired?: boolean; linkInvalid?: boolean };
 
 // Terminal step of the booking flow (spec §1 step 7). Re-validates geocode,
@@ -21,11 +26,14 @@ export type CreateBookingResponse =
 // customer / property / job + access token. The confirmation email + .ics +
 // same-day alert are step 3.
 export async function createBooking(
-  input: CreateBookingInput
+  input: CreateBookingInput,
+  // Meta browser cookies, read client-side. Untrusted: shape-checked before use.
+  metaCookies?: { fbp?: unknown; fbc?: unknown }
 ): Promise<CreateBookingResponse> {
   try {
-    const booking = await createBookingRecord(input);
-    return { ok: true, booking };
+    const { metaLead, ...booking } = await createBookingRecord(input);
+    const metaEventId = await reportMetaLead(input, metaLead, metaCookies);
+    return { ok: true, booking: { ...booking, metaEventId } };
   } catch (err) {
     if (err instanceof SlotUnavailableError) {
       return { ok: false, error: err.message, slotTaken: true };
@@ -58,5 +66,41 @@ export async function createBooking(
           ? err.message
           : "Something went wrong finishing your booking.",
     };
+  }
+}
+
+// Sends the server half of the Meta Lead event for a booking that is ALREADY saved. Returns the shared
+// event id (so the browser can fire its half), or null when no Lead applies. Never throws, and waits at
+// most a couple of seconds (lib/metaCapi.ts), so a Meta outage cannot break a booking.
+async function reportMetaLead(
+  input: CreateBookingInput,
+  metaLead: CreateBookingResult["metaLead"],
+  metaCookies?: { fbp?: unknown; fbc?: unknown }
+): Promise<string | null> {
+  try {
+    if (!metaLead.eligible) return null;
+    const h = await headers();
+    const host = h.get("x-forwarded-host") ?? h.get("host");
+    // Same hostname gate as the browser Pixel: localhost, deploy previews and staging report nothing.
+    if (!isMetaHostAllowed(host)) return null;
+    if (!process.env.NEXT_PUBLIC_META_PIXEL_ID) return null;
+    const eventId = newMetaEventId();
+    const proto = h.get("x-forwarded-proto") ?? "https";
+    await sendMetaLead({
+      eventId,
+      sourceUrl: `${proto}://${host}/book`,
+      email: input.details.email,
+      phone: input.details.phone,
+      fullName: input.details.fullName,
+      city: metaLead.city,
+      ip: h.get("x-nf-client-connection-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      userAgent: h.get("user-agent"),
+      fbp: cleanMetaCookie(metaCookies?.fbp, "fbp"),
+      fbc: cleanMetaCookie(metaCookies?.fbc, "fbc"),
+    });
+    return eventId;
+  } catch (err) {
+    console.error("meta lead report failed", err instanceof Error ? err.message : "unknown error");
+    return null;
   }
 }

@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { MobileCtaBar } from "@/components/marketing/MobileCtaBar";
 import { MarketingScripts } from "@/components/marketing/MarketingScripts";
 import { ClarityTag } from "@/components/ClarityTag";
+import { MetaPixel } from "@/components/MetaPixel";
 import { GoogleAdsTag } from "@/components/GoogleAdsTag";
 import { ChatWidget } from "@/components/chat/ChatWidget";
 
@@ -29,6 +30,7 @@ export default function MarketingLayout({
       <ChatWidget />
       <GoogleAdsTag />
       <ClarityTag />
+      <MetaPixel />
     </div>
   );
 }

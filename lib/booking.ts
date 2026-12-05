@@ -417,6 +417,9 @@ export type CreateBookingResult = {
   scheduledDate: string;
   arrivalBlock: number;
   blockLabel: string;
+  // Server-only hint for the Meta Lead event (stripped before it reaches the browser, see app/book/actions.ts).
+  // Eligible only for a first-time customer booking WITHOUT an influencer link.
+  metaLead: { eligible: boolean; city: string | null };
 };
 
 // Wrapper: a booking through an influencer link first CLAIMS the link atomically (two racing bookings cannot both get it),
@@ -469,6 +472,10 @@ async function createBookingRecordInner(
 
   const settings = await getSettings();
   const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
+  // First-time customer = nobody matched, or only a bare lead (same test as heardAboutRequired). Decided
+  // here, BEFORE the customer/job rows are written, because afterwards this person would look "real".
+  const firstTimeCustomer =
+    !matched || !(await readLeadState(matched, { ignoreStripeId: true })).real;
   // The free first cleaning is for NEW customers only: an existing (non-lead) customer is sent to contact us.
   if (influencerLinkId && matched && (await readLeadState(matched, { ignoreStripeId: true })).real) {
     throw new InfluencerLinkError(`This link is for new customers. It looks like you already have an account with us. Please call or text ${NAP.phoneDisplay} and we'll help.`);
@@ -898,6 +905,7 @@ async function createBookingRecordInner(
     scheduledDate: chosenSlot.slotDate,
     arrivalBlock: chosenSlot.arrivalBlock,
     blockLabel: fresh.blockLabel,
+    metaLead: { eligible: firstTimeCustomer && !influencerLinkId, city: geo.city },
   };
 }
 
