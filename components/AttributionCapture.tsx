@@ -10,6 +10,9 @@ export function AttributionCapture() {
     try {
       const tags = attributionFromSearch(window.location.search);
       if (tags) window.sessionStorage.setItem(AD_ATTRIBUTION_STORAGE_KEY, JSON.stringify(tags));
+      // Remember WHEN this ad click arrived: Meta's fbc value embeds the click time, and a made-up
+      // "now" at booking time can stop Meta matching the booking to the click (see MetaPixel.readMetaCookies).
+      if (tags?.fbclid) window.sessionStorage.setItem("uinta_fbclid_at", String(Date.now()));
     } catch {
       /* storage blocked: attribution is simply skipped */
     }

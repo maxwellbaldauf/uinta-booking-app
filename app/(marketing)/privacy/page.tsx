@@ -10,7 +10,7 @@ import { JsonLd } from "@/components/marketing/JsonLd";
 // they are already a customer, over a cap, or the save times out, and the
 // sessionStorage handoff to /contact in lib/contactHandoff.ts), contact form,
 // chat widget (Anthropic), Stripe saved card, Resend email, Kit opt-in,
-// Microsoft Clarity + Google Ads base tag (both marketing pages + /book only), Google
+// Microsoft Clarity + Google Ads base tag + Meta Pixel/Conversions API (marketing pages + /book only), Google
 // address autocomplete + geocoding, Supabase, Netlify. If a new data flow is added, this page has to change with it —
 // bump PAGE_UPDATED.privacy when it does.
 export const metadata = pageMetadata({
@@ -139,13 +139,36 @@ export default function PrivacyPage() {
             receive the address text you type.
           </li>
           <li>
+            <strong>Advertising (Meta: Facebook and Instagram):</strong> our
+            public pages and the booking page use the Meta Pixel to measure
+            how well our Facebook and Instagram ads work. When you visit
+            those pages, Meta receives page-visit and device information,
+            such as the page address, your IP address, and your browser and
+            device type, and the Pixel may set cookies on this site. If you
+            complete a booking as a new customer, our server also sends Meta
+            a “Lead” event containing your email address, phone number,
+            name and city in hashed (scrambled) form, along with your IP
+            address, browser type and, if you came from a Facebook or
+            Instagram ad, the ad click identifier. We do not send Meta what
+            you type into the booking form as you type it, your payment
+            details, or the Service Agreement. We do not add the Pixel to
+            the personal links we email to customers (payment, invoice,
+            visit, and consent pages) or to the contact form page. Meta’s use
+            of information is governed by the{" "}
+            <a href="https://www.facebook.com/privacy/policy/" rel="noopener noreferrer">
+              Meta Privacy Policy
+            </a>
+            .
+          </li>
+          <li>
             <strong>Ad campaign tags:</strong> if you arrive from one of our
             ad links, the address can carry campaign tags (such as the
             campaign name and, for Facebook or Instagram ads, a click
             identifier). We keep them in your browser for that visit only,
             without cookies, and if you book we save them with your booking
-            so we can tell which ads lead to bookings. They are not shared
-            with anyone and do not change what you see.
+            so we can tell which ads lead to bookings. They do not change
+            what you see. The Facebook or Instagram click identifier is also
+            shared with Meta, as described above.
           </li>
           <li>
             <strong>Browser storage:</strong> the chat assistant and payment
@@ -220,6 +243,7 @@ export default function PrivacyPage() {
             </a>
             .
           </li>
+          <li><strong>Meta (Facebook and Instagram)</strong> — advertising measurement (the Meta Pixel and server-side event reporting).</li>
           <li><strong>Microsoft Clarity</strong> — session recordings and heatmaps of how visitors use our public pages, with text and form input masked.</li>
         </ul>
         <p>

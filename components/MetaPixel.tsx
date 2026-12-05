@@ -114,6 +114,16 @@ function readCookie(name: string): string | undefined {
 export function readMetaCookies(fbclid?: string): { fbp?: string; fbc?: string } {
   const fbp = readCookie("_fbp");
   let fbc = readCookie("_fbc");
-  if (!fbc && fbclid) fbc = `fb.1.${Date.now()}.${fbclid}`;
+  if (!fbc && fbclid) {
+    // Use the time the ad click actually arrived (saved by AttributionCapture); fall back to now.
+    let at = Date.now();
+    try {
+      const saved = Number(window.sessionStorage.getItem("uinta_fbclid_at"));
+      if (Number.isFinite(saved) && saved > 0 && saved <= at) at = saved;
+    } catch {
+      /* storage blocked: use now */
+    }
+    fbc = `fb.1.${at}.${fbclid}`;
+  }
   return { fbp, fbc };
 }
