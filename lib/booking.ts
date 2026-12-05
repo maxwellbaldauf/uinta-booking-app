@@ -474,8 +474,13 @@ async function createBookingRecordInner(
   const matched = await matchCustomerByEmailOrPhone(details.email, details.phone);
   // First-time customer = nobody matched, or only a bare lead (same test as heardAboutRequired). Decided
   // here, BEFORE the customer/job rows are written, because afterwards this person would look "real".
-  const firstTimeCustomer =
-    !matched || !(await readLeadState(matched, { ignoreStripeId: true })).real;
+  // Analytics only: if this lookup fails, treat as "not first-time" (no Lead) rather than failing the booking.
+  let firstTimeCustomer = false;
+  try {
+    firstTimeCustomer = !matched || !(await readLeadState(matched, { ignoreStripeId: true })).real;
+  } catch (err) {
+    console.error("meta lead eligibility check failed", err instanceof Error ? err.message : "unknown error");
+  }
   // The free first cleaning is for NEW customers only: an existing (non-lead) customer is sent to contact us.
   if (influencerLinkId && matched && (await readLeadState(matched, { ignoreStripeId: true })).real) {
     throw new InfluencerLinkError(`This link is for new customers. It looks like you already have an account with us. Please call or text ${NAP.phoneDisplay} and we'll help.`);

@@ -100,8 +100,13 @@ export function trackMetaLead(eventId: string) {
 }
 
 function readCookie(name: string): string | undefined {
-  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return m ? decodeURIComponent(m[1]) : undefined;
+  try {
+    const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+    return m ? decodeURIComponent(m[1]) : undefined;
+  } catch {
+    // A malformed cookie value (e.g. a stray "%") must never break a booking.
+    return undefined;
+  }
 }
 
 // _fbp / _fbc for the Conversions API. If the visit came from an ad (fbclid)
