@@ -95,8 +95,10 @@ export function MetaPixel() {
 const firedLeads = new Set<string>();
 export function trackMetaLead(eventId: string) {
   if (firedLeads.has(eventId)) return;
+  // Only mark as fired once fbq exists, so a call made before the stub is installed can be retried.
+  if (!window.fbq) return;
   firedLeads.add(eventId);
-  window.fbq?.("track", "Lead", {}, { eventID: eventId });
+  window.fbq("track", "Lead", {}, { eventID: eventId });
 }
 
 function readCookie(name: string): string | undefined {

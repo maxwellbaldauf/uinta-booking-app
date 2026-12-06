@@ -78,15 +78,24 @@ async function reportMetaLead(
   metaCookies?: { fbp?: unknown; fbc?: unknown }
 ): Promise<string | null> {
   try {
-    if (!metaLead.eligible) return null;
+    if (!metaLead.eligible) {
+      console.info("meta lead skipped: not eligible (returning customer, influencer link, or eligibility lookup failed)");
+      return null;
+    }
     const h = await headers();
     const host = h.get("x-forwarded-host") ?? h.get("host");
     // Same hostname gate as the browser Pixel: localhost, deploy previews and staging report nothing.
-    if (!isMetaHostAllowed(host)) return null;
-    if (!process.env.NEXT_PUBLIC_META_PIXEL_ID) return null;
+    if (!isMetaHostAllowed(host)) {
+      console.info("meta lead skipped: host not allowed", { host });
+      return null;
+    }
+    if (!process.env.NEXT_PUBLIC_META_PIXEL_ID) {
+      console.info("meta lead skipped: NEXT_PUBLIC_META_PIXEL_ID not set");
+      return null;
+    }
     const eventId = newMetaEventId();
     const proto = h.get("x-forwarded-proto") ?? "https";
-    await sendMetaLead({
+    const sent = await sendMetaLead({
       eventId,
       sourceUrl: `${proto}://${host}/book`,
       email: input.details.email,
@@ -98,6 +107,7 @@ async function reportMetaLead(
       fbp: cleanMetaCookie(metaCookies?.fbp, "fbp"),
       fbc: cleanMetaCookie(metaCookies?.fbc, "fbc"),
     });
+    console.info("meta lead reported", { capiAccepted: sent });
     return eventId;
   } catch (err) {
     console.error("meta lead report failed", err instanceof Error ? err.message : "unknown error");
