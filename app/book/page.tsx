@@ -11,6 +11,9 @@ import { formatUsdWhole, getSettings } from "@/lib/settings";
 import { pageMetadata } from "@/lib/seo";
 import { InfluencerLinkMessage } from "@/components/booking/InfluencerLinkMessage";
 import { cleanInfluencerToken, lookupInfluencerLink } from "@/lib/influencerLinks";
+import { activeBookingNote } from "@/content/booking-notes";
+import { businessTz } from "@/lib/tenant/business";
+import { todayISODate } from "@/lib/time/zone";
 
 export const dynamic = "force-dynamic";
 
@@ -43,11 +46,20 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
     // blocking booking entirely on a settings-fetch hiccup.
   }
 
+  // Dated note (content/booking-notes.ts), chosen per request in the business's timezone. A failure
+  // here just means no note; it must never break the page.
+  let bookingNote: string | null = null;
+  try {
+    bookingNote = activeBookingNote(todayISODate(await businessTz()));
+  } catch {
+    bookingNote = null;
+  }
+
   return (
     <>
       <BrandBar />
       <main className="page" data-clarity-mask="true">
-        {linkProblem ? <InfluencerLinkMessage /> : <BookingFlow basePriceCents={basePriceCents} influencerToken={influencerToken} />}
+        {linkProblem ? <InfluencerLinkMessage /> : <BookingFlow basePriceCents={basePriceCents} influencerToken={influencerToken} bookingNote={bookingNote} />}
       </main>
       <PageInfo heading="How a cleaning works">
         <p style={{ margin: "0 0 var(--space-2)" }}>

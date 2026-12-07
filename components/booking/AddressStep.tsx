@@ -6,6 +6,8 @@ import { validateContact } from "@/lib/contactValidation";
 import { formatUsdWhole } from "@/lib/settings";
 import { AddressAutocompleteField } from "./AddressAutocompleteField";
 import { NAP } from "@/lib/site";
+import { GoogleBadge } from "@/components/marketing/GoogleBadge";
+import { bookingPageTestimonial } from "@/content/testimonials";
 
 // "How many ice machines?" lives on the first screen: the count decides how many arrival blocks a
 // visit needs, so it is asked before any times are looked up. 1 and 2 continue online; "3 or more"
@@ -47,6 +49,7 @@ export function AddressStep({
   onMachineChoice,
   basePriceCents,
   complimentary,
+  bookingNote,
   onSubmit,
 }: {
   initialAddress?: string;
@@ -56,8 +59,10 @@ export function AddressStep({
   onMachineChoice: (choice: MachineChoice) => void;
   basePriceCents: number | null;
   complimentary?: boolean;
+  bookingNote?: string | null;
   onSubmit: (address: string, machineCount: 1 | 2) => void;
 }) {
+  const quote = bookingPageTestimonial();
   const [address, setAddress] = useState(initialAddress ?? "");
   // A field's message shows after its first blur, then clears live as the value becomes valid.
   // A prefilled address (coming back from a later step) is validated right away.
@@ -96,6 +101,11 @@ export function AddressStep({
               : `${formatUsdWhole(basePriceCents)} per machine. Nothing charged today.`}
           </p>
         )}
+        <div className="book-trust">
+          {bookingNote && <p className="book-trust__note">{bookingNote}</p>}
+          <p>Not satisfied? We come back and clean it again at no charge.</p>
+          <GoogleBadge />
+        </div>
       </div>
 
       <Field
@@ -175,6 +185,13 @@ export function AddressStep({
           {busy ? "Checking availability…" : "See available times"}
         </button>
       </div>
+
+      {quote && (
+        <figure className="book-quote">
+          <blockquote>{quote.quote}</blockquote>
+          <figcaption>{quote.displayName}</figcaption>
+        </figure>
+      )}
     </form>
   );
 }

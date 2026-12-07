@@ -59,7 +59,7 @@ type Availability = {
 
 type Chosen = { slot: OfferedSlotView; useExistingCard: boolean };
 
-export function BookingFlow({ basePriceCents, influencerToken }: { basePriceCents: number | null; influencerToken?: string }) {
+export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { basePriceCents: number | null; influencerToken?: string; bookingNote?: string | null }) {
   const complimentary = !!influencerToken;
   const [linkBlocked, setLinkBlocked] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("address");
@@ -441,6 +441,7 @@ export function BookingFlow({ basePriceCents, influencerToken }: { basePriceCent
         onMachineChoice={setMachineChoice}
         basePriceCents={basePriceCents}
         complimentary={complimentary}
+        bookingNote={bookingNote ?? null}
         onSubmit={handleAddress}
       />
     );

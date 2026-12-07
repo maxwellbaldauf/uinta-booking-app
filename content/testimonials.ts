@@ -6,6 +6,8 @@ export type Testimonial = {
   quote: string;
   displayName: string;
   permissionDate: string; // ISO date
+  // Shown on the first screen of /book (the first flagged entry wins; none flagged = nothing shown).
+  onBookingPage?: true;
 };
 
 export const TESTIMONIALS: readonly Testimonial[] = [
@@ -20,6 +22,7 @@ export const TESTIMONIALS: readonly Testimonial[] = [
       "Max did a great job getting our ice machine cleaned. It needed extra attention and he went the extra mile. Great value and we will definitely use him again.",
     displayName: "Nick M.",
     permissionDate: "2026-10-01",
+    onBookingPage: true,
   },
   {
     quote:
@@ -28,3 +31,7 @@ export const TESTIMONIALS: readonly Testimonial[] = [
     permissionDate: "2026-10-01",
   },
 ];
+
+export function bookingPageTestimonial(): Testimonial | null {
+  return TESTIMONIALS.find((t) => t.onBookingPage) ?? null;
+}
