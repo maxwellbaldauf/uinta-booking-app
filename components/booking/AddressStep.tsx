@@ -103,6 +103,7 @@ export function AddressStep({
         )}
         <div className="book-trust">
           {bookingNote && <p className="book-trust__note">{bookingNote}</p>}
+          {/* Same guarantee as the home page ("Why Homeowners Call Us"): keep the wording in step if it changes. */}
           <p>Not satisfied? We come back and clean it again at no charge.</p>
           <GoogleBadge />
         </div>

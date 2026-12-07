@@ -141,7 +141,8 @@ button {
 }
 
 /* /book first screen: trust lines under the price line and the customer quote. Muted, 14px, no boxes.
-   The .mkt-gbadge rules are the GoogleBadge's, brought over because /book does not load marketing.css. */
+   The .mkt-gbadge rules are the GoogleBadge's, brought over because /book does not load marketing.css.
+   .mkt-gbadge__google (display font) is deliberately left out so the line matches the price line's font. */
 .book-trust { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 6px; color: var(--color-fg-muted); font-size: 14px; }
 .book-trust p { margin: 0; }
 .book-trust .book-trust__note { color: var(--color-fg); }

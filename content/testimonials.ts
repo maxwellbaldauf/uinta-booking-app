@@ -1,4 +1,5 @@
-// First-party customer testimonials for /reviews. Each customer gave permission
+// First-party customer testimonials for /reviews (and, for the entry flagged onBookingPage, the first
+// screen of /book). Each customer gave permission
 // by reply on `permissionDate`. The text is used EXACTLY as written: no edits,
 // paraphrasing, or additions. No ratings, prices, or owner replies are kept.
 // Add a new entry only with the customer's permission, and keep the order.
