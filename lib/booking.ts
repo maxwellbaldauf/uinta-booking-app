@@ -37,6 +37,7 @@ import { accessTokenExpiryISO, todayISODate } from "@/lib/time/zone";
 import { sendBookingConfirmationEmail } from "@/lib/email/bookingConfirmation";
 import { sendOwnerBookingAlert } from "@/lib/email/ownerBookingAlert";
 import { subscribeToQuotesList } from "@/lib/kit";
+import { sendBookingConfirmationText } from "@/lib/texts/bookingText";
 import { syncJobCalendar } from "@/lib/calendarSync";
 import { NAP } from "@/lib/site";
 
@@ -401,6 +402,9 @@ export type CreateBookingInput = {
   // (Kit, not Resend). Purely marketing — no bearing on the booking or any
   // transactional email.
   quotesOptIn: boolean;
+  // true = ticked the (optional, unchecked-by-default) "Text me about my appointments and invoices" box.
+  // Recorded on the customer with a timestamp only once the booking is real. Unticked never changes an existing choice.
+  textOptIn?: boolean;
   // The "How did you hear about us?" answer. Untrusted: re-validated, and only
   // used when the server finds this customer owes one (see heardAboutRequired).
   heardAbout?: unknown;
@@ -892,8 +896,24 @@ async function createBookingRecordInner(
   //  - Kit (daily quotes list): separate provider, separate consent, purely
   //    marketing. subscribeToQuotesList never throws and its result is
   //    deliberately ignored so nothing about the booking depends on Kit.
+  // Text consent: an explicit tick is recorded (and clears an earlier STOP); an unticked box changes nothing.
+  // Only for a brand-new customer or a VERIFIED match (email AND phone both agree): a single-factor match could be someone
+  // else's account, and must never be opted in (or have a STOP cleared) by a stranger ticking a box.
+  const consentVerified = !matched || bothFactorsMatch(matched, details);
+  if (input.textOptIn === true && consentVerified) {
+    const { error: consentError } = await supabase
+      .from("customers")
+      .update({ sms_consent: true, sms_consent_at: new Date().toISOString(), sms_consent_source: "booking_form", sms_opted_out_at: null })
+      .eq("id", customerId);
+    if (consentError) console.error("could not save text consent", consentError.message);
+  }
+
   const [sent] = await Promise.all([
     sendBookingConfirmationEmail(jobId, { attachAgreement: firstAgreementAcceptance }),
+    // The confirmation TEXT: only for a customer who opted in; never blocks the booking or the email.
+    consentVerified
+      ? sendBookingConfirmationText({ customerId, jobId, name: details.fullName, visitDate: chosenSlot.slotDate, window: fresh.blockLabel })
+      : Promise.resolve(),
     sendOwnerBookingAlert(jobId, { kind: "new", today }),
     syncJobCalendar(jobId), // owner's Google Calendar (via the field app); never throws
     input.quotesOptIn ? subscribeToQuotesList(details.email) : Promise.resolve(),

@@ -328,6 +328,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { 
           : undefined,
         // The daily-quotes opt-in is no longer offered on /book.
         quotesOptIn: false,
+        textOptIn: d.textOptIn,
         heardAbout: answerOverride ?? heardAbout ?? undefined,
         adAttribution: attribution ?? undefined,
         influencerToken,

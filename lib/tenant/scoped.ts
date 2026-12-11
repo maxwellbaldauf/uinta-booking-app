@@ -47,6 +47,8 @@ export const TENANT_TABLES = [
   "property_interval_changes",
   "referral_partners",
   "settings",
+  "text_messages",
+  "text_phone_intros",
 ] as const;
 export type TenantTable = (typeof TENANT_TABLES)[number];
 

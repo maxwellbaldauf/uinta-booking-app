@@ -29,6 +29,8 @@ export type BookingDetails = {
   address: string;
   iceMakerBrand: string;
   iceMakerModel: string;
+  // Optional, unchecked by default: "Text me about my appointments and invoices."
+  textOptIn: boolean;
 };
 
 export const EMPTY_DETAILS: BookingDetails = {
@@ -38,6 +40,7 @@ export const EMPTY_DETAILS: BookingDetails = {
   address: "",
   iceMakerBrand: "",
   iceMakerModel: "",
+  textOptIn: false,
 };
 
 // First screen: property address and machine count only. Submitting looks up open windows.
