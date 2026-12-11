@@ -24,7 +24,7 @@ const REASONS: string[] = [
   "We want to always be a no-brainer for you, and a company you feel good about referring to friends and neighbors. We may raise prices again in the future, but our goal is to always stay below most other companies while delivering the same 17-step quality cleaning every time. We don't believe excellent service has to come with a high price tag.",
   "You get more of our focus. The increase gives us enough financial bandwidth to put our full time and attention into running Uinta Ice, finding ways to improve the quality of our service, and making things easier and more convenient for you as our customer.",
   // The fee term is checked against lib/agreement.data.json section 5 ("a $50 fee"): see the handoff note.
-  "Text reminders are coming. This increase gives us the budget to start sending text reminders before upcoming cleanings, so we're less likely to miss each other and have to reschedule, and you avoid the $50 travel fee if we arrive and can't access the property.",
+  "Text reminders are here. We've already added automatic text messages, including reminders before upcoming cleanings, so we're less likely to miss each other and have to reschedule, and you avoid the $50 travel fee if we arrive and can't access the property. This increase helps pay for that added service.",
 ];
 const PARAGRAPHS_AFTER: string[] = [
   "We're assuming some customers may decide this price no longer fits. That's not what we want, but we believe it's necessary to keep improving the service for the customers we have as we build the best ice machine cleaning company in Utah. If $250 no longer works for you, we understand, and we're sorry to see you go. You're always welcome back.",
