@@ -9,7 +9,7 @@
 // Relative imports only (kept identical to the field app copy).
 import type { ScopedAdmin } from "../tenant/scoped";
 
-export type TextKind = "booking" | "invoice" | "reminder";
+export type TextKind = "booking" | "invoice" | "reminder" | "receipt" | "visit_reminder";
 export type TextResult = { status: "sent" | "failed" | "skipped"; reason: string };
 
 const QUO_URL = "https://api.quo.com/messages";
@@ -17,10 +17,12 @@ const QUO_API_VERSION = "2026-03-30";
 const TIMEOUT_MS = 5000;
 const UINTA_SLUG = "uinta";
 
-const SWITCH: Record<TextKind, "booking_texts" | "invoice_texts" | "reminder_texts"> = {
+const SWITCH: Record<TextKind, "booking_texts" | "invoice_texts" | "reminder_texts" | "receipt_texts" | "visit_reminder_texts"> = {
   booking: "booking_texts",
   invoice: "invoice_texts",
   reminder: "reminder_texts",
+  receipt: "receipt_texts",
+  visit_reminder: "visit_reminder_texts",
 };
 
 // 10 digits in, "+1XXXXXXXXXX" out; null if it isn't a plausible US number (area code and exchange
@@ -98,7 +100,7 @@ export async function sendCustomerText(p: SendParams): Promise<TextResult> {
 
     const { data: settings } = await db
       .from("settings")
-      .select("texts_enabled, booking_texts, invoice_texts, reminder_texts")
+      .select("texts_enabled, booking_texts, invoice_texts, reminder_texts, receipt_texts, visit_reminder_texts")
       .maybeSingle();
     if (!settings?.texts_enabled || !settings[SWITCH[p.kind]]) return skip("texts are off");
 
@@ -109,7 +111,7 @@ export async function sendCustomerText(p: SendParams): Promise<TextResult> {
       .maybeSingle();
     if (!customer) return skip("customer not found");
 
-    const quiet = p.kind === "reminder"; // don't write a log row every day for the same no-consent customer
+    const quiet = p.kind === "reminder" || p.kind === "visit_reminder"; // sweeps revisit the same no-consent customers daily: no log row each time
     const base = { customer_id: p.customerId, job_id: p.jobId, kind: p.kind };
 
     if (!customer.sms_consent || customer.sms_opted_out_at) {
@@ -203,7 +205,7 @@ export async function sendCustomerText(p: SendParams): Promise<TextResult> {
 
 const STOP_SHORT = "Reply STOP to opt out.";
 const INTRO =
-  "We mainly text for booking confirmations, invoices, and invoice reminders. If you'd rather get these by email only, reply STOP.";
+  "We mainly text for booking confirmations, visit reminders, invoices, and receipts. If you'd rather get these by email only, reply STOP.";
 const tail = (first: boolean) => (first ? INTRO : STOP_SHORT);
 
 export function firstName(fullName: string | null | undefined): string {
@@ -223,12 +225,58 @@ function parts(iso: string) {
 export const longDate = (iso: string) => { const p = parts(iso); return `${DAYS[p.dow]}, ${MONTHS[p.m - 1]} ${p.d}`; };
 export const shortDate = (iso: string) => { const p = parts(iso); return `${MONTHS[p.m - 1]} ${p.d}`; };
 
-export function bookingText(a: { name: string | null; visitDate: string; window: string; first: boolean }): string {
-  return `Hey ${firstName(a.name)}! This is Uinta Ice Co. We just got your booking for ${longDate(a.visitDate)}, arrival window ${a.window}. Looking forward to working with you! ${tail(a.first)}`;
+// Same content as the confirmation email: the visit, the manage/reschedule link, and the calendar invite (as a link, since a text can't carry the .ics).
+export function bookingText(a: { name: string | null; visitDate: string; window: string; manageLink?: string | null; calendarLink?: string | null; first: boolean }): string {
+  const links = `${a.manageLink ? ` If you ever need to reschedule, you can do that here: ${a.manageLink}` : ""}${a.calendarLink ? ` Add it to your calendar: ${a.calendarLink}` : ""}`;
+  return `Hey ${firstName(a.name)}! This is Uinta Ice Co. We just got your booking for ${longDate(a.visitDate)}, arrival window ${a.window}.${links} Looking forward to working with you! ${tail(a.first)}`;
 }
 export function invoiceText(a: { name: string | null; visitDate: string; visitedToday: boolean; payLink: string; first: boolean }): string {
-  return `Hi ${firstName(a.name)}, thanks for having us out${a.visitedToday ? " today" : ""}! Your Uinta Ice Co invoice for ${shortDate(a.visitDate)} is ready to review and pay: ${a.payLink} Questions? Just reply here. ${tail(a.first)}`;
+  return `Hi ${firstName(a.name)}, thanks for having us out${a.visitedToday ? " today" : ""}! Your Uinta Ice Co invoice from ${shortDate(a.visitDate)} is ready to review and pay: ${a.payLink} Questions? Just reply here. ${tail(a.first)}`;
 }
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}...` : s);
+
+// The payment receipt, same content as the receipt email except: NO text ever states a price or amount, no receipt number, and no
+// reschedule link (that comes with the 7-day and 24-hour visit reminders). Laid out as separate paragraphs: the thanks and next visit,
+// the calendar invite as a link, the review ask.
+export function receiptText(a: {
+  name: string | null;
+  visitDate: string;
+  isFeeCharge: boolean;
+  next: { whenDisplay: string; calendarLink: string | null } | null;
+  reviewUrl: string | null;
+  first: boolean;
+}): string {
+  const hi = `Hi ${firstName(a.name)},`;
+  if (a.isFeeCharge) {
+    return `${hi} we received your payment for the missed-appointment fee on ${shortDate(a.visitDate)}. Questions? Just reply here. ${tail(a.first)}`;
+  }
+  const nextPart = a.next ? `Your next visit is ${a.next.whenDisplay}.` : "We'll be in touch to schedule your next visit.";
+  const blocks = [
+    `${hi} thank you! We received your payment for your ${shortDate(a.visitDate)} cleaning. ${nextPart}`,
+    ...(a.next?.calendarLink ? [`Add it to your calendar: ${a.next.calendarLink}`] : []),
+    ...(a.reviewUrl ? [`If we did a good job, a quick Google review helps a lot: ${a.reviewUrl}`] : []),
+    tail(a.first),
+  ];
+  return blocks.join("\n\n");
+}
+
+// The pre-visit reminder, same content as the reminder emails (30-day is annual service only).
+export function visitReminderText(a: {
+  kind: "30day" | "7day" | "24hr";
+  name: string | null;
+  visitDate: string;
+  window: string;
+  address: string;
+  manageLink: string;
+  card: { label: string; link: string } | null;
+  first: boolean;
+}): string {
+  const headline =
+    a.kind === "30day" ? "your annual Uinta Ice Co cleaning is coming up in about a month" : a.kind === "7day" ? "your Uinta Ice Co cleaning is coming up next week" : "your Uinta Ice Co cleaning is tomorrow";
+  const card = a.card ? ` The card we have on file (${a.card.label.replace(/•+/g, "ending")}) expires before this visit. Update it: ${a.card.link}` : "";
+  return `Hi ${firstName(a.name)}, ${headline}: ${longDate(a.visitDate)}, arrival window ${a.window}, at ${clip(a.address, 90)}. ${a.kind === "30day" ? "If you need to make any changes, you can manage the visit here" : "If you need to reschedule, you can do that here"}: ${a.manageLink}${card} ${tail(a.first)}`;
+}
+
 export function reminderText(a: { name: string | null; visitDate: string; payLink: string; first: boolean }): string {
-  return `Hi ${firstName(a.name)}, a friendly reminder that your Uinta Ice Co invoice for ${shortDate(a.visitDate)} is still open: ${a.payLink} Questions? Just reply here. ${tail(a.first)}`;
+  return `Hi ${firstName(a.name)}, a friendly reminder that your Uinta Ice Co invoice from ${shortDate(a.visitDate)} is still open: ${a.payLink} Questions? Just reply here. ${tail(a.first)}`;
 }

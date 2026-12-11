@@ -30,6 +30,7 @@ import { formatVisitDate } from "../format";
 import { renderEmail, detailsTable, buttonRow, escapeHtml } from "../email/shell";
 import { getResend } from "../email/resend";
 import { loadRecipients, deliverToRecipients, toOutcome } from "../email/recipients";
+import { sendVisitReminderText } from "../texts/visitReminderText";
 import { getStripe } from "../stripe/client";
 import { newPaymentSetupToken, expiresInDays } from "../tokens";
 
@@ -64,11 +65,17 @@ type ReminderProperty = {
   customer: SweepCustomer | SweepCustomer[] | null;
 };
 
+// The price wording both the reminder email and the reminder text use.
+export function visitPriceLine(priceCents: number, machines: number): string {
+  const priceText = `$${(priceCents / 100).toFixed(2)}`;
+  return priceCents === 0 ? "Complimentary first cleaning" : machines > 1 ? `${priceText} per visit (${machines} machines)` : `${priceText} per visit`;
+}
+
 function flatten<T>(v: T | T[] | null | undefined): T | null {
   return Array.isArray(v) ? v[0] ?? null : v ?? null;
 }
 
-const JOB_COLUMNS =
+export const JOB_COLUMNS =
   "id, scheduled_date, arrival_block, blocks_needed, access_token, quoted_price_cents, property:properties(address, service_interval_months, service_type, custom_price_cents, machine_count, customer:customers(id, full_name, email, payment_mode, stripe_customer_id, default_payment_method_id, payment_setup_token, payment_setup_token_expires_at))";
 
 // The 30-day heads-up is for annual service only: a property on the 12-month interval (a property
@@ -141,8 +148,7 @@ export function buildReminderContent(params: {
   const priceCents =
     params.job.quoted_price_cents ?? getEffectivePriceCents(property, params.tiers);
   const machines = property.machine_count ?? 1;
-  const priceText = `$${(priceCents / 100).toFixed(2)}`;
-  const priceLine = priceCents === 0 ? "Complimentary first cleaning" : machines > 1 ? `${priceText} per visit (${machines} machines)` : `${priceText} per visit`;
+  const priceLine = visitPriceLine(priceCents, machines);
   const manageUrl = params.job.access_token
     ? `${params.appBaseUrl}/visit/${params.job.access_token}`
     : params.appBaseUrl;
@@ -204,7 +210,7 @@ export function buildReminderContent(params: {
   return { subject, html, text };
 }
 
-async function sendReminder(params: {
+export async function sendReminder(params: {
   kind: ReminderKind;
   job: ReminderJobRow;
   appBaseUrl: string;
@@ -222,7 +228,7 @@ async function sendReminder(params: {
   }
   const property = flatten(params.job.property);
   const customer = flatten(property?.customer);
-  if (!customer?.email || !property) return false;
+  if (!customer || !property) return false;
 
   let cardUpdate: { link: string; label: string } | null = null;
   if (params.kind === "30day") {
@@ -233,6 +239,22 @@ async function sendReminder(params: {
     }
     cardUpdate = await p;
   }
+
+  // The reminder TEXT goes out alongside the email (never throws, never blocks it) and does not need an email address:
+  // a text-only customer is reminded by text alone. One attempt per reminder type per visit date.
+  const textResult = await sendVisitReminderText({
+    kind: params.kind,
+    customerId: customer.id,
+    jobId: params.job.id,
+    name: customer.full_name,
+    visitDate: params.job.scheduled_date,
+    window: arrivalBlockLabel(params.job.arrival_block, params.job.blocks_needed),
+    address: property.address,
+    manageLink: params.job.access_token ? `${params.appBaseUrl}/visit/${params.job.access_token}` : params.appBaseUrl,
+    card: cardUpdate,
+  });
+  // No email on file: the text IS the reminder, so the job counts as done once it went out.
+  if (!customer.email) return textResult.status === "sent";
   // The card-update link is a live token: only the main address gets it, never the additional emails.
   const built = buildReminderContent({ ...params, brand, cardUpdate });
   const builtForExtras = cardUpdate ? buildReminderContent({ ...params, brand, cardUpdate: null }) : built;
