@@ -12,6 +12,7 @@ import { slotStillAvailable, dateOutsideHorizon } from "@/lib/scheduling";
 import { accessTokenExpiryISO, isMonthString, todayISODate } from "@/lib/time/zone";
 import { sendBookingConfirmationEmail } from "@/lib/email/bookingConfirmation";
 import { sendCancellationEmail } from "@/lib/email/cancellation";
+import { sendCancellationText, sendRescheduleText } from "@/lib/texts/changeTexts";
 import { sendOwnerBookingAlert } from "@/lib/email/ownerBookingAlert";
 import { syncJobCalendar } from "@/lib/calendarSync";
 import { arrivalBlockLabel } from "@/lib/schedule/blocks";
@@ -116,6 +117,7 @@ export async function rescheduleVisit(
     // it). Independent of each other, so sent together.
     await Promise.all([
       sendBookingConfirmationEmail(visit.jobId, { variant: "rescheduled" }),
+      sendRescheduleText(visit.jobId, "rescheduled"), // the same news by text (never throws)
       syncJobCalendar(visit.jobId), // moves the existing Google Calendar event in place
       sendOwnerBookingAlert(visit.jobId, {
         kind: "rescheduled",
@@ -178,6 +180,7 @@ export async function cancelVisit(token: string, scope: CancelScope): Promise<Ca
     // The calendar event is deleted via the field app (job is now cancelled).
     await Promise.all([
       sendCancellationEmail(visit.jobId, { planCancelled: scope === "property" }),
+      sendCancellationText(visit.jobId, { planCancelled: scope === "property" }), // the same news by text (never throws)
       syncJobCalendar(visit.jobId),
     ]);
 

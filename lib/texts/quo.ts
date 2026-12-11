@@ -9,7 +9,7 @@
 // Relative imports only (kept identical to the field app copy).
 import type { ScopedAdmin } from "../tenant/scoped";
 
-export type TextKind = "booking" | "invoice" | "reminder" | "receipt" | "visit_reminder";
+export type TextKind = "booking" | "invoice" | "reminder" | "receipt" | "visit_reminder" | "reschedule" | "cancellation";
 export type TextResult = { status: "sent" | "failed" | "skipped"; reason: string };
 
 const QUO_URL = "https://api.quo.com/messages";
@@ -17,12 +17,14 @@ const QUO_API_VERSION = "2026-03-30";
 const TIMEOUT_MS = 5000;
 const UINTA_SLUG = "uinta";
 
-const SWITCH: Record<TextKind, "booking_texts" | "invoice_texts" | "reminder_texts" | "receipt_texts" | "visit_reminder_texts"> = {
+const SWITCH: Record<TextKind, "booking_texts" | "invoice_texts" | "reminder_texts" | "receipt_texts" | "visit_reminder_texts" | "change_texts"> = {
   booking: "booking_texts",
   invoice: "invoice_texts",
   reminder: "reminder_texts",
   receipt: "receipt_texts",
   visit_reminder: "visit_reminder_texts",
+  reschedule: "change_texts",
+  cancellation: "change_texts",
 };
 
 // 10 digits in, "+1XXXXXXXXXX" out; null if it isn't a plausible US number (area code and exchange
@@ -100,7 +102,7 @@ export async function sendCustomerText(p: SendParams): Promise<TextResult> {
 
     const { data: settings } = await db
       .from("settings")
-      .select("texts_enabled, booking_texts, invoice_texts, reminder_texts, receipt_texts, visit_reminder_texts")
+      .select("texts_enabled, booking_texts, invoice_texts, reminder_texts, receipt_texts, visit_reminder_texts, change_texts")
       .maybeSingle();
     if (!settings?.texts_enabled || !settings[SWITCH[p.kind]]) return skip("texts are off");
 
@@ -233,6 +235,43 @@ export function bookingText(a: { name: string | null; visitDate: string; window:
 export function invoiceText(a: { name: string | null; visitDate: string; visitedToday: boolean; payLink: string; first: boolean }): string {
   return `Hi ${firstName(a.name)}, thanks for having us out${a.visitedToday ? " today" : ""}! Your Uinta Ice Co invoice from ${shortDate(a.visitDate)} is ready to review and pay: ${a.payLink} Questions? Just reply here. ${tail(a.first)}`;
 }
+// Same content as the "your visit was rescheduled / we've updated your appointment / your visit has been moved" emails (no price, ever).
+// Paragraphs: what changed, the calendar invite as a link, and an optional "if you need to change it" reschedule link.
+export function rescheduleText(a: {
+  variant: "rescheduled" | "owner_rescheduled" | "cluster_matched";
+  name: string | null;
+  visitDate: string;
+  window: string;
+  address: string;
+  manageLink: string | null;
+  calendarLink: string | null;
+  first: boolean;
+}): string {
+  const hi = `Hi ${firstName(a.name)},`;
+  const when = `${longDate(a.visitDate)}, arrival window ${a.window}, at ${clip(a.address, 90)}`;
+  const head =
+    a.variant === "owner_rescheduled"
+      ? `${hi} this is Uinta Ice Co. We've updated your appointment: ${when}.`
+      : a.variant === "cluster_matched"
+        ? `${hi} your Uinta Ice Co visit has been moved - thanks for helping us out! Your new time: ${when}.`
+        : `${hi} your Uinta Ice Co visit has been rescheduled: ${when}.`;
+  const change = a.variant === "owner_rescheduled" ? "If that time doesn't work for you, you can pick another one here" : "If you need to change it again, you can reschedule here";
+  return [
+    head,
+    ...(a.calendarLink ? [`Add it to your calendar: ${a.calendarLink}`] : []),
+    ...(a.manageLink ? [`${change}: ${a.manageLink}`] : []),
+    tail(a.first),
+  ].join("\n\n");
+}
+
+// Says what was cancelled and what happens next. Never mentions the card on file (owner rule: pointless to the customer).
+export function cancellationText(a: { name: string | null; visitDate: string; window: string; planCancelled: boolean; first: boolean }): string {
+  const next = a.planCancelled
+    ? "We've also stopped your recurring service. You're always welcome back - just reply here if you'd like to start again."
+    : "Your regular service is still active, so we'll schedule your next visit as usual.";
+  return [`Hi ${firstName(a.name)}, your Uinta Ice Co visit on ${longDate(a.visitDate)} (arrival window ${a.window}) has been cancelled.`, next, tail(a.first)].join("\n\n");
+}
+
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}...` : s);
 
 // The payment receipt, same content as the receipt email except: NO text ever states a price or amount, no receipt number, and no

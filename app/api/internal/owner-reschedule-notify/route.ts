@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sendBookingConfirmationEmail } from "@/lib/email/bookingConfirmation";
+import { sendRescheduleText } from "@/lib/texts/changeTexts";
 
 export const runtime = "nodejs";
 
@@ -43,8 +44,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "jobId required" }, { status: 400 });
   }
 
-  const sent = await sendBookingConfirmationEmail(body.jobId, { variant: "owner_rescheduled" });
-  if (!sent) {
+  // The updated-appointment email and text go together; the text never throws. A text-only customer (no email on file) is
+  // told by text alone, so that still counts as delivered.
+  const [sent, text] = await Promise.all([
+    sendBookingConfirmationEmail(body.jobId, { variant: "owner_rescheduled" }),
+    sendRescheduleText(body.jobId, "owner_rescheduled"),
+  ]);
+  if (!sent && text.status !== "sent") {
     return NextResponse.json({ ok: false, error: "Email failed to send" }, { status: 502 });
   }
 

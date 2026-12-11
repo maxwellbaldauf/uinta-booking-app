@@ -37,7 +37,7 @@ async function main() {
   const { data: biz } = await raw.from("businesses").select("id").eq("slug", "uinta").single();
   const BIZ = biz!.id as string;
   process.env.BUSINESS_ID = BIZ;
-  await raw.from("settings").update({ texts_enabled: true, visit_reminder_texts: true }).eq("business_id", BIZ);
+  await raw.from("settings").update({ texts_enabled: true, visit_reminder_texts: true, change_texts: true }).eq("business_id", BIZ);
 
   const sweep = await import("../lib/jobs/runPrevisitReminderSweep");
   const tiers = { basePriceCents: 25000, commercialPriceCents: 25000 };
@@ -98,6 +98,33 @@ async function main() {
   const D = await fixture("VisitNoConsent", { email: "maxwellbbaldauf+zztextvisitnoconsent@gmail.com", consent: false, days: 7 });
   const okD = await run("7day", D.row);
   check("no consent: no text, email still sent", okD === true && (await texts(D.customerId)).every((t) => t.status !== "sent") && (await emails(D.jobId)).some((e) => e.kind.startsWith("reminder_7day")));
+
+  // F: reschedule + cancellation texts (real Quo to my cell), text-only customer.
+  const chg = await import("../lib/texts/changeTexts");
+  const F = await fixture("ChangeTextOnly", { email: null, consent: true, days: 9 });
+  await sleep(3000);
+  const r1 = await chg.sendRescheduleText(F.jobId, "rescheduled");
+  const r1b = await chg.sendRescheduleText(F.jobId, "rescheduled");
+  check("reschedule text sent (customer reschedule), repeat for same slot blocked", r1.status === "sent" && r1b.reason === "already attempted", [r1, r1b]);
+  await sleep(3000);
+  await raw.from("jobs").update({ arrival_block: 4 }).eq("id", F.jobId);
+  const r2 = await chg.sendRescheduleText(F.jobId, "owner_rescheduled");
+  check("owner reschedule to a new window texts again", r2.status === "sent", r2);
+  await sleep(3000);
+  const r3 = await chg.sendRescheduleText(F.jobId, "cluster_matched").catch((e) => e);
+  check("cluster move (same slot as before) is not doubled", r3.status === "skipped" && r3.reason === "already attempted", r3);
+  const c1 = await chg.sendCancellationText(F.jobId, { planCancelled: false });
+  const c1b = await chg.sendCancellationText(F.jobId, { planCancelled: false });
+  check("cancellation text sent once", c1.status === "sent" && c1b.reason === "already attempted", [c1, c1b]);
+  const tF = await texts(F.customerId);
+  check("logged as reschedule x2 + cancellation x1, all via Quo", tF.filter((t) => t.kind === "reschedule" && t.status === "sent").length === 2 && tF.filter((t) => t.kind === "cancellation" && t.status === "sent").length === 1 && tF.every((t) => !!t.provider_id), tF);
+  const G = await fixture("ChangeNoConsent", { email: "maxwellbbaldauf+zztextchange@gmail.com", consent: false, days: 9 });
+  check("no consent: no reschedule/cancellation text", (await chg.sendRescheduleText(G.jobId, "rescheduled")).status === "skipped" && (await chg.sendCancellationText(G.jobId, { planCancelled: true })).status === "skipped");
+  await raw.from("settings").update({ change_texts: false }).eq("business_id", BIZ);
+  const H = await fixture("ChangeOff", { email: null, consent: true, days: 9 });
+  const off = await chg.sendRescheduleText(H.jobId, "rescheduled");
+  await raw.from("settings").update({ change_texts: true }).eq("business_id", BIZ);
+  check("change switch off -> no text", off.status === "skipped" && off.reason === "texts are off", off);
 
   // E: the calendar-invite route the texts link to.
   const route = await import("../app/visit/[token]/calendar.ics/route");

@@ -6,6 +6,7 @@ import { getClusterConsentByToken } from "@/lib/clusterConsent";
 import { slotStillAvailable } from "@/lib/scheduling";
 import { accessTokenExpiryISO } from "@/lib/time/zone";
 import { sendBookingConfirmationEmail } from "@/lib/email/bookingConfirmation";
+import { sendRescheduleText } from "@/lib/texts/changeTexts";
 import { sendClusterDeclineOwnerAlert } from "@/lib/email/clusterDeclineOwnerAlert";
 import { resolvePendingDaySequenceMoves } from "@/lib/resolveDaySequence";
 
@@ -138,6 +139,7 @@ export async function acceptClusterSuggestion(token: string): Promise<ClusterCon
 
     await Promise.all([
       sendBookingConfirmationEmail(consent.jobId, { variant: "cluster_matched" }),
+      sendRescheduleText(consent.jobId, "cluster_matched"), // the same news by text (never throws)
       syncJobCalendar(consent.jobId), // moves the existing Google Calendar event
     ]);
 
