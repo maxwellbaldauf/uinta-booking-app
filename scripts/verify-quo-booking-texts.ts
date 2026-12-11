@@ -94,7 +94,7 @@ async function main() {
   console.log("\n=== checked box, REAL Quo (allowlisted phone) ===");
   const c = await book("BookOn", MY, "200 N 200 E, American Fork, UT 84003", true);
   check("2 checked: consent saved with timestamp + source booking_form", c.cust.sms_consent === true && !!c.cust.sms_consent_at && c.cust.sms_consent_source === "booking_form", c.cust);
-  check("2 checked: text attempted; real Quo says not yet approved by carriers (or sent)", c.texts.length === 1 && (c.texts[0].status === "sent" || c.texts[0].reason === "not yet approved by carriers"), c.texts);
+  check("2 checked: text really sent via Quo (carriers approved)", c.texts.length === 1 && c.texts[0].status === "sent" && !!c.texts[0].provider_id, c.texts);
   check("2 checked: confirmation email still sent", c.emails.some((e) => e.status === "sent"), c.emails);
 
   // 2 (stubbed Quo): same flow with a pretend-approved Quo, to see the exact text.
