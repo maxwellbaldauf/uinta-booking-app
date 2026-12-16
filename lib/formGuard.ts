@@ -212,6 +212,11 @@ export async function verifyTurnstileToken(token: string | undefined): Promise<"
     console.warn("formGuard: TURNSTILE_SECRET_KEY is not set — Turnstile verification skipped");
     return "skipped";
   }
+  // The widget only renders when the SITE key is set; demanding a token without it would lock every visitor out.
+  if (!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
+    console.warn("formGuard: NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set — Turnstile verification skipped");
+    return "skipped";
+  }
   if (!token) return "failed";
   try {
     const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
