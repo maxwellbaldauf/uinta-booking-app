@@ -13,11 +13,9 @@ export type SourceFields = {
 // table escapes them). Always returns both rows so a blank reads as "—" rather than a missing row.
 export function sourceRows(f: SourceFields | null): { label: string; value: string }[] {
   const option = HEARD_ABOUT_OPTIONS.find((o) => o.key === f?.heard_about_source);
-  const heard = option
-    ? f?.heard_about_detail
-      ? `${option.label}: ${f.heard_about_detail}`
-      : option.label
-    : f?.heard_about_source || "—";
+  const label = option?.label ?? f?.heard_about_source ?? "";
+  const detail = f?.heard_about_detail?.replace(/\s+/g, " ").trim();
+  const heard = label ? (detail ? `${label}: ${detail}` : label) : "—";
   const tags = parseAdAttribution(f?.ad_attribution);
   // fbclid is a long click id, not a campaign tag: the owner only needs the four utm_* tags.
   const tagText = tags

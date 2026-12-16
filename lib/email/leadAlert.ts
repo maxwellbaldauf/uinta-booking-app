@@ -100,6 +100,12 @@ async function markAlertSent(leadId: string): Promise<void> {
   }
 }
 
+// Booking-funnel leads always show where they came from; contact-form / chat leads only when something is stored.
+async function sourceRowsForLead(input: LeadAlertInput): Promise<{ label: string; value: string }[]> {
+  const rows = sourceRows(await loadSourceFields(input.customerId));
+  return CHANNEL_GROUP[input.channel] === "booking" || rows.some((r) => r.value !== "—") ? rows : [];
+}
+
 function fieldAppLink(customerId: string): string | null {
   const base = (process.env.FIELD_APP_BASE_URL ?? "").trim().replace(/\/+$/, "");
   return base ? `${base}/customers/${customerId}` : null;
@@ -142,7 +148,7 @@ async function deliver(input: LeadAlertInput): Promise<void> {
     { label: "Address", value: place || "—" },
     { label: "Lead type", value: label },
     ...(existing ? [{ label: "Customer type", value: "Existing customer" }] : []),
-    ...sourceRows(await loadSourceFields(input.customerId)),
+    ...(await sourceRowsForLead(input)),
   ];
 
   const heading = existing ? "Existing customer reached out" : "New lead";
@@ -167,7 +173,7 @@ async function deliver(input: LeadAlertInput): Promise<void> {
     heading.toUpperCase(),
     `${who} just reached out. Details below.`,
     ``,
-    ...rows.map((r) => `${(r.label + ":").padEnd(12)}${r.value}`),
+    ...rows.map((r) => `${(r.label + ":").padEnd(16)}${r.value}`),
     ...(message ? [``, `Message:`, message] : []),
     ...(link ? [``, `Open in the field app: ${link}`] : []),
     ``,

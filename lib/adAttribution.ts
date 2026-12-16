@@ -17,7 +17,7 @@ export function parseAdAttribution(raw: unknown): AdAttribution | null {
   for (const k of AD_ATTRIBUTION_KEYS) {
     const v = src[k];
     if (typeof v !== "string") continue;
-    const clean = Array.from(v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim()).slice(0, MAX_LEN).join("").trim();
+    const clean = Array.from(v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd").trim()).slice(0, MAX_LEN).join("").trim();
     if (clean) out[k] = clean;
   }
   // Trim the longest value one character at a time until the whole object fits (only multi-byte or

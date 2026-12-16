@@ -66,6 +66,9 @@ export async function saveFlaggedLead(
     needs_followup: flags.needs_followup ?? false,
   };
 
+  // Tags first, so they are kept even when this repeats an address the customer already has (guarded: never overwrites).
+  await saveLeadAdAttribution(customerId, adAttribution);
+
   // Normalized match (St/Street, case, punctuation; a different unit never matches).
   const existingRow = await findCustomerProperty(customerId, details.address, coords ? { lat: coords.lat, lng: coords.lng } : null);
 
@@ -100,7 +103,6 @@ export async function saveFlaggedLead(
   // at a known address (the update branch above) is not recorded again.
   const propertyId = (property as { id: string }).id;
   const channel = flags.out_of_service_area ? "booking_out_of_area" : "booking_no_availability";
-  await saveLeadAdAttribution(customerId, adAttribution);
   const leadId = await recordLead({ channel, customerId, propertyId });
   await sendLeadAlert({
     channel,
