@@ -96,7 +96,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { 
       const res = await fetch("/api/booking/availability", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...d, serviceType: SERVICE_TYPE, machineCount }),
+        body: JSON.stringify({ ...d, serviceType: SERVICE_TYPE, machineCount, adAttribution: readStoredAttribution() ?? undefined }),
       });
       return res.json();
     },

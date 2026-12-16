@@ -4,6 +4,24 @@ import { sendLeadAlert } from "@/lib/email/leadAlert";
 import { recordLead } from "@/lib/leadRecord";
 import { sameAddress } from "@/lib/addressMatch";
 import { findCustomerProperty } from "@/lib/propertyReuse";
+import { parseAdAttribution } from "@/lib/adAttribution";
+
+// Saves the ad tags on a lead's customer, once: only when none are stored yet, so a later visit never
+// overwrites the first click. Best effort (logged, never thrown): tags are not worth losing a lead over.
+async function saveLeadAdAttribution(customerId: string, raw: unknown): Promise<void> {
+  const tags = parseAdAttribution(raw);
+  if (!tags) return;
+  try {
+    const { error } = await businessDb()
+      .from("customers")
+      .update({ ad_attribution: tags })
+      .eq("id", customerId)
+      .is("ad_attribution", null);
+    if (error) console.error("could not save lead ad attribution", error.message);
+  } catch (err) {
+    console.error("could not save lead ad attribution", err);
+  }
+}
 
 export type LeadDetails = {
   fullName: string;
@@ -26,7 +44,8 @@ export type LeadFlags = {
 export async function saveFlaggedLead(
   details: LeadDetails,
   coords: { lat: number; lng: number; city?: string | null } | null,
-  flags: LeadFlags
+  flags: LeadFlags,
+  adAttribution?: unknown
 ): Promise<{ customerId: string; propertyId: string }> {
   const supabase = businessDb();
 
@@ -81,6 +100,7 @@ export async function saveFlaggedLead(
   // at a known address (the update branch above) is not recorded again.
   const propertyId = (property as { id: string }).id;
   const channel = flags.out_of_service_area ? "booking_out_of_area" : "booking_no_availability";
+  await saveLeadAdAttribution(customerId, adAttribution);
   const leadId = await recordLead({ channel, customerId, propertyId });
   await sendLeadAlert({
     channel,
@@ -196,7 +216,8 @@ async function captureInAreaLead(
   coords: { lat: number; lng: number; city?: string | null },
   serviceType: "residential" | "commercial",
   matched: MatchedCustomer | null,
-  allowWrite: () => boolean
+  allowWrite: () => boolean,
+  adAttribution?: unknown
 ): Promise<boolean> {
   let customerId = "";
   let createdCustomer = false;
@@ -260,6 +281,7 @@ async function captureInAreaLead(
   // Record the lead, then alert the owner. The alert is sent via after() inside
   // a request; its 300 ms cap only matters in the non-request fallback, inside
   // this 1.5s best-effort window.
+  await saveLeadAdAttribution(customerId, adAttribution);
   const leadId = await recordLead({
     channel: "booking_saw_times",
     customerId,
@@ -296,7 +318,8 @@ export async function captureInAreaLeadBestEffort(
   coords: { lat: number; lng: number; city?: string | null },
   serviceType: "residential" | "commercial",
   matched: MatchedCustomer | null,
-  allowWrite: () => boolean
+  allowWrite: () => boolean,
+  adAttribution?: unknown
 ): Promise<boolean> {
   const key = `${details.email.trim().toLowerCase()}|${details.address}`;
   let work = inflight.get(key);
@@ -304,7 +327,7 @@ export async function captureInAreaLeadBestEffort(
   // call that joins one already in flight wrote nothing itself.
   const joined = !!work;
   if (!work) {
-    work = captureInAreaLead(details, coords, serviceType, matched, allowWrite)
+    work = captureInAreaLead(details, coords, serviceType, matched, allowWrite, adAttribution)
       .catch((err) => {
         console.error("in-area lead capture failed", err);
         return false;

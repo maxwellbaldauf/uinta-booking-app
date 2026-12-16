@@ -8,6 +8,7 @@ import { businessDb } from "@/lib/tenant/business";
 import { LEAD_DEDUP_WINDOW_MS } from "@/lib/chat/config";
 import { allowLeadWrite, clientIpFromHeaders } from "@/lib/chat/rateLimit";
 import type { LeadChannel } from "@/lib/leadRecord";
+import { loadSourceFields, sourceRows } from "@/lib/email/sourceRows";
 
 const CHANNEL_LABEL: Record<LeadChannel, string> = {
   contact_form: "contact form",
@@ -141,6 +142,7 @@ async function deliver(input: LeadAlertInput): Promise<void> {
     { label: "Address", value: place || "—" },
     { label: "Lead type", value: label },
     ...(existing ? [{ label: "Customer type", value: "Existing customer" }] : []),
+    ...sourceRows(await loadSourceFields(input.customerId)),
   ];
 
   const heading = existing ? "Existing customer reached out" : "New lead";

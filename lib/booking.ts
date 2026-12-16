@@ -252,7 +252,7 @@ export async function checkAvailability(
   serviceType: ServiceType,
   // Asked right before a lead row would actually be written; false (e.g. the
   // per-IP cap) skips the lead save and nothing else — availability is never blocked.
-  opts?: { allowLeadCapture?: () => boolean; machineCount?: unknown }
+  opts?: { allowLeadCapture?: () => boolean; machineCount?: unknown; adAttribution?: unknown }
 ): Promise<AvailabilityResult> {
   const geo = await geocodeAddress(details.address);
 
@@ -262,7 +262,7 @@ export async function checkAvailability(
   if (!geo) return { status: "geocode_failed" };
 
   if (!(await isInServiceArea(geo.lat, geo.lng))) {
-    await saveFlaggedLead(details, geo, { out_of_service_area: true });
+    await saveFlaggedLead(details, geo, { out_of_service_area: true }, opts?.adAttribution);
     return { status: "out_of_area" };
   }
 
@@ -279,7 +279,7 @@ export async function checkAvailability(
 
   const { slots, monthly } = await lookupOpenSlots(geo, blocksNeeded);
   if (slots.length === 0) {
-    await saveFlaggedLead(details, geo, { needs_followup: true });
+    await saveFlaggedLead(details, geo, { needs_followup: true }, opts?.adAttribution);
     return { status: "no_availability" };
   }
 
@@ -304,7 +304,8 @@ export async function checkAvailability(
       geo,
       serviceType,
       matched,
-      opts.allowLeadCapture
+      opts.allowLeadCapture,
+      opts.adAttribution
     );
   }
 

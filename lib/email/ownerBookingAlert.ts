@@ -8,6 +8,7 @@ import { arrivalBlockLabel } from "@/lib/schedule/blocks";
 import { formatVisitDate } from "@/lib/format";
 import { todayISODate } from "@/lib/time/zone";
 import type { BuiltEmail } from "@/lib/email/types";
+import { loadSourceFields, sourceRows } from "@/lib/email/sourceRows";
 
 type JobRow = {
   id: string;
@@ -157,6 +158,8 @@ export async function buildOwnerBookingAlert(
     { label: "Price", value: price },
     ...((property?.machine_count ?? 1) > 1 ? [{ label: "Ice machines", value: String(property?.machine_count) }] : []),
     { label: "Ice maker", value: iceMaker },
+    // Where a first booking came from (answer + ad tags). Not shown on reschedules.
+    ...(kind === "new" && property?.customer_id ? sourceRows(await loadSourceFields(property.customer_id)) : []),
   ];
 
   const noun = kind === "rescheduled" ? "Rescheduled visit" : "New booking";
