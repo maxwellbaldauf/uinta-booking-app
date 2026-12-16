@@ -1,5 +1,15 @@
-import { businessDb } from "@/lib/tenant/business";
+import { businessDb, getBusiness } from "@/lib/tenant/business";
+import { syncCustomerQuietly } from "@/lib/quo/contacts";
 import { normalizePhone } from "@/lib/contactValidation";
+
+// Keeps the customer's Quo contact in step (Uinta only; production only; never throws or blocks the booking).
+export async function syncCustomerContact(customerId: string): Promise<void> {
+  try {
+    await syncCustomerQuietly(businessDb(), (await getBusiness()).slug, customerId);
+  } catch {
+    /* the Quo sync never blocks a booking */
+  }
+}
 
 export type ImportedCustomer = {
   id: string;

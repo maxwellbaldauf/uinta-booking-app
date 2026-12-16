@@ -11,7 +11,7 @@ import {
   type OfferedSlot,
 } from "@/lib/scheduling";
 import { signBookingContext } from "@/lib/bookingContext";
-import { matchCustomerByEmailOrPhone, normalizePhone, type MatchedCustomer } from "@/lib/customers";
+import { matchCustomerByEmailOrPhone, normalizePhone, syncCustomerContact, type MatchedCustomer } from "@/lib/customers";
 import { parseHeardAbout, type HeardAboutAnswer } from "@/lib/heardAbout";
 import { parseAdAttribution } from "@/lib/adAttribution";
 import { claimInfluencerLink, cleanInfluencerToken, finalizeInfluencerLink, releaseInfluencerLink } from "@/lib/influencerLinks";
@@ -924,6 +924,9 @@ async function createBookingRecordInner(
       .update({ confirmation_sent_at: new Date().toISOString() })
       .eq("id", jobId);
   }
+
+  // A real booking makes them a client: add (or refresh, or un-archive the role of) their Quo contact. Never blocks or throws.
+  await syncCustomerContact(customerId);
 
   return {
     token,
