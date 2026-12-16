@@ -38,6 +38,7 @@ export const TENANT_TABLES = [
   "customers",
   "email_deliveries",
   "expenses",
+  "form_rate_events",
   "job_notes",
   "job_photos",
   "jobs",
@@ -47,6 +48,7 @@ export const TENANT_TABLES = [
   "property_interval_changes",
   "referral_partners",
   "settings",
+  "spam_attempts",
   "text_messages",
   "text_phone_intros",
 ] as const;
@@ -96,7 +98,7 @@ export function scopedAdmin(businessId: string) {
     from(table: TenantTable): ScopedTable {
       return scopedTable(db, table, businessId);
     },
-    rpc(fn: "get_available_slots" | "next_receipt_number" | "claim_influencer_link", args: Row = {}) {
+    rpc(fn: "get_available_slots" | "next_receipt_number" | "claim_influencer_link" | "take_form_slot", args: Row = {}) {
       // The scope always wins: a p_business_id in the caller's args is a bug
       // (it would silently run the RPC as another business), so refuse it.
       if ("p_business_id" in args) throw new Error("scopedAdmin: p_business_id is set by the scope, not the caller");

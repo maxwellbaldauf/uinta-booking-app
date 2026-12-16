@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { submitContactForm } from "@/app/contact/actions";
+import { issueContactFormToken, submitContactForm } from "@/app/contact/actions";
+import { TurnstileWidget } from "@/components/contact/TurnstileWidget";
 import { takeContactPrefill } from "@/lib/contactHandoff";
 import { Field, inputStyle, buttonStyle, ErrorBanner } from "@/components/ui/form";
 import { AddressAutocompleteField } from "@/components/booking/AddressAutocompleteField";
@@ -56,6 +57,22 @@ export function ContactForm() {
     }));
     if (p.from) setFrom(p.from);
   }, []);
+  // Bot guard (lib/formGuard.ts): a signed start time fetched on mount, a decoy field real visitors never see or fill,
+  // and the optional Turnstile token.
+  const [formToken, setFormToken] = useState<string | undefined>();
+  const [decoy, setDecoy] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const onTurnstileToken = useCallback((t: string | null) => setTurnstileToken(t), []);
+  useEffect(() => {
+    let alive = true;
+    issueContactFormToken()
+      .then((t) => alive && setFormToken(t ?? undefined))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -70,10 +87,19 @@ export function ContactForm() {
     if (!canSubmit) return;
     setBusy(true);
     setError(null);
-    const res = await submitContactForm(f);
+    const res = await submitContactForm({
+      ...f,
+      company_site: decoy,
+      formToken,
+      turnstileToken: turnstileToken ?? undefined,
+    });
     setBusy(false);
     if (res.ok) setSent(true);
-    else setError(res.error);
+    else {
+      setError(res.error);
+      setTurnstileToken(null);
+      setTurnstileReset((n) => n + 1); // tokens are single-use
+    }
   }
 
   if (sent) {
@@ -128,6 +154,27 @@ export function ContactForm() {
           onChange={set("message")}
         />
       </Field>
+
+      {/* Decoy for bots: looks like a normal field, hidden from sight, keyboard and screen readers (not display:none,
+          which simple bots skip). Any value in it marks the submission as a bot. */}
+      <div
+        aria-hidden="true"
+        style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}
+      >
+        <label>
+          Company website
+          <input
+            type="text"
+            name="company_site"
+            tabIndex={-1}
+            autoComplete="off"
+            value={decoy}
+            onChange={(e) => setDecoy(e.target.value)}
+          />
+        </label>
+      </div>
+
+      <TurnstileWidget onToken={onTurnstileToken} resetKey={turnstileReset} />
 
       {error && <ErrorBanner>{error}</ErrorBanner>}
 

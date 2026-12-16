@@ -21,6 +21,7 @@ import { getEffectivePriceCents, machineCountOf } from "@/lib/pricing";
 import { agreementIsCurrentFor, agreementVersionFor, type AgreementFrequency, type FrequencyLine } from "@/lib/agreement";
 import { acceptanceFields, loadCustomerAgreement } from "@/lib/agreementFrequency";
 import { firstContactError } from "@/lib/contactValidation";
+import { allowBookingLeadSave } from "@/lib/bookingGuard";
 import {
   captureInAreaLeadBestEffort,
   findConvertibleLeadProperty,
@@ -262,7 +263,10 @@ export async function checkAvailability(
   if (!geo) return { status: "geocode_failed" };
 
   if (!(await isInServiceArea(geo.lat, geo.lng))) {
-    await saveFlaggedLead(details, geo, { out_of_service_area: true }, opts?.adAttribution);
+    // Over this IP's hourly limit: keep the normal answer, skip the lead save (lib/bookingGuard.ts).
+    if (await allowBookingLeadSave("booking_out_of_area", details)) {
+      await saveFlaggedLead(details, geo, { out_of_service_area: true }, opts?.adAttribution);
+    }
     return { status: "out_of_area" };
   }
 
@@ -279,7 +283,9 @@ export async function checkAvailability(
 
   const { slots, monthly } = await lookupOpenSlots(geo, blocksNeeded);
   if (slots.length === 0) {
-    await saveFlaggedLead(details, geo, { needs_followup: true }, opts?.adAttribution);
+    if (await allowBookingLeadSave("booking_no_availability", details)) {
+      await saveFlaggedLead(details, geo, { needs_followup: true }, opts?.adAttribution);
+    }
     return { status: "no_availability" };
   }
 
