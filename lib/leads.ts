@@ -162,9 +162,9 @@ export async function readLeadState(
   if (error) throw new Error(`lead: read customer failed: ${error.message}`);
   const row = data as unknown as { source: string; properties: LeadProperty[] | null } | null;
   if (!row) return { real: true };
-  // Only customers that came in through the booking or contact form can be bare
+  // Only customers that came in through the booking site, the contact form or an inbound call/text (Quo) can be bare
   // leads; anything the owner created or imported is a real record.
-  if (row.source !== "booking" && row.source !== "contact_form") return { real: true };
+  if (row.source !== "booking" && row.source !== "contact_form" && row.source !== "quo_inbound") return { real: true };
   const props = row.properties ?? [];
   // A property that is neither flagged nor carrying our marker (the owner may
   // have cleared the follow-up flag on a lead) is a real one, and so is any job.

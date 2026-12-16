@@ -159,8 +159,16 @@ async function findByPhone(phone: string): Promise<QuoContact | null> {
 const sameEmail = (v: unknown, email: string) => typeof v === "string" && v.trim().toLowerCase() === email;
 const samePhone = (v: unknown, phone: string) => typeof v === "string" && toE164(v) === phone;
 
-async function isClient(db: Db, c: { id: string; source: string | null }): Promise<boolean> {
-  if (c.source && c.source !== "booking" && c.source !== "contact_form") return true;
+// The name given to a customer row made for an unknown caller/texter (source 'quo_inbound') until a real name is learned.
+export const PLACEHOLDER_NAME = "Unknown caller";
+export const isPlaceholderName = (n: string | null | undefined) => (n ?? "").trim().toLowerCase() === PLACEHOLDER_NAME.toLowerCase();
+
+async function isClient(db: Db, c: { id: string; source: string | null; full_name: string | null }): Promise<boolean> {
+  if (c.source === "quo_inbound") {
+    // Made by the Quo webhook for someone who called/texted: not a client until they have a real name or a booking.
+    if (!isPlaceholderName(c.full_name)) return true;
+    // placeholder name: fall through to the job / non-lead-property test below
+  } else if (c.source && c.source !== "booking" && c.source !== "contact_form") return true;
   const { data, error } = await db.from("properties").select("plan_status, source, jobs(id)").eq("customer_id", c.id);
   if (error) throw new Error("could not read the customer's properties");
   return ((data ?? []) as unknown as { plan_status: string; source: string; jobs: { id: string }[] | null }[]).some(

@@ -12,6 +12,8 @@ import {
 } from "@/lib/scheduling";
 import { signBookingContext } from "@/lib/bookingContext";
 import { matchCustomerByEmailOrPhone, normalizePhone, syncCustomerContact, type MatchedCustomer } from "@/lib/customers";
+import { isPlaceholderName, PLACEHOLDER_NAME } from "@/lib/quo/contacts";
+import { markQuoLeadBooked } from "@/lib/quo/leads";
 import { parseHeardAbout, type HeardAboutAnswer } from "@/lib/heardAbout";
 import { parseAdAttribution } from "@/lib/adAttribution";
 import { claimInfluencerLink, cleanInfluencerToken, finalizeInfluencerLink, releaseInfluencerLink } from "@/lib/influencerLinks";
@@ -588,6 +590,17 @@ async function createBookingRecordInner(
   const wasArchived = matched?.archived_at != null;
   if (matched) {
     customerId = matched.id;
+    // Someone who called/texted us first has a customer row named "Unknown caller" and no email. This booking attaches to that row
+    // (matched by phone, so no duplicate) and gives it the real name and email. Only ever replaces the placeholder, never a real name.
+    if (isPlaceholderName(matched.full_name)) {
+      const patch: Record<string, string> = {};
+      if (details.fullName.trim()) patch.full_name = details.fullName.trim();
+      if (!matched.email && details.email.trim()) patch.email = details.email.trim();
+      if (Object.keys(patch).length) {
+        const { error: idError } = await supabase.from("customers").update(patch).eq("id", customerId).eq("full_name", PLACEHOLDER_NAME);
+        if (idError) console.error("booking: could not replace the placeholder name/email", idError.code);
+      }
+    }
     // A matched customer's Stripe id may have just been created by PaymentSetup
     // (context: existing_customer). Backfill the row if it's still null.
     if (!matched.stripe_customer_id && stripeCustomerId) {
@@ -927,6 +940,7 @@ async function createBookingRecordInner(
 
   // A real booking makes them a client: add (or refresh, or un-archive the role of) their Quo contact. Never blocks or throws.
   await syncCustomerContact(customerId);
+  await markQuoLeadBooked(supabase, customerId); // a Sona call/text lead for this customer is now booked
 
   return {
     token,
