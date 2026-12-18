@@ -600,6 +600,9 @@ async function createBookingRecordInner(
   // the box) record text consent. Decided here, before the email fill below changes the row.
   const sonaNoEmail =
     !!matched && matched.source === "quo_inbound" && !matched.email && matched.phone === normalizePhone(details.phone);
+  let sonaEmailLanded = false;
+  let sonaHasConsent = false;
+  let sonaOptedOut = false;
   if (matched) {
     customerId = matched.id;
     // Someone who called/texted us first has a customer row named "Unknown caller" and no email. This booking attaches to that row
@@ -612,15 +615,28 @@ async function createBookingRecordInner(
         const { error: idError } = await supabase.from("customers").update(patch).eq("id", customerId).eq("full_name", PLACEHOLDER_NAME);
         if (idError) console.error("booking: could not replace the placeholder name/email", idError.code);
       }
-    } else if (sonaNoEmail && details.email.trim()) {
-      // A Sona row the caller already gave a real name (e.g. "Jenny") but no email: fill ONLY the email. Never replaces an email
-      // (the update itself is guarded on email IS NULL, so a race can't overwrite one) and never touches the name.
+    }
+    if (sonaNoEmail && details.email.trim()) {
+      // A Sona row with no email: fill ONLY the email (never the name, never over an existing email — the update itself is
+      // guarded on email IS NULL). Runs for placeholder-named rows too: the field app's call extraction can rename the row
+      // between our read and the placeholder update above, which would then match nothing and silently drop the email.
+      const bookerEmail = details.email.trim();
       const { error: emailError } = await supabase
         .from("customers")
-        .update({ email: details.email.trim() })
+        .update({ email: bookerEmail })
         .eq("id", customerId)
         .is("email", null);
       if (emailError) console.error("booking: could not fill the email on the phone-matched customer", emailError.code);
+      // Trust the row, not the write: the email counts as filled only if the row now holds the booker's email.
+      const { data: after } = await supabase
+        .from("customers")
+        .select("email, sms_consent, sms_opted_out_at")
+        .eq("id", customerId)
+        .maybeSingle();
+      const row = after as { email: string | null; sms_consent: boolean | null; sms_opted_out_at: string | null } | null;
+      sonaEmailLanded = (row?.email ?? "").trim().toLowerCase() === bookerEmail.toLowerCase();
+      sonaHasConsent = row?.sms_consent === true;
+      sonaOptedOut = row?.sms_opted_out_at != null;
     }
     // A matched customer's Stripe id may have just been created by PaymentSetup
     // (context: existing_customer). Backfill the row if it's still null.
@@ -934,11 +950,15 @@ async function createBookingRecordInner(
   // Only for a brand-new customer or a VERIFIED match (email AND phone both agree): a single-factor match could be someone
   // else's account, and must never be opted in (or have a STOP cleared) by a stranger ticking a box.
   const consentVerified = !matched || bothFactorsMatch(matched, details);
-  // A Sona row with no email on file has no email to disagree with, so a ticked box is honoured — but it can never clear a
-  // STOP (that still needs the verified path above): the update only lands while sms_opted_out_at is null.
-  const consentUnverifiedOk = !consentVerified && sonaNoEmail;
-  if (input.textOptIn === true && (consentVerified || consentUnverifiedOk)) {
-    let consentUpdate = supabase
+  // A Sona row with no email on file has no email to disagree with, so a ticked box is honoured — but only once this booking's
+  // email has actually landed on the row, and it can never clear a STOP (that needs the verified path above). Consent
+  // already on the row (e.g. given on the call) keeps its original timestamp and source.
+  const consentUnverifiedOk = !consentVerified && sonaNoEmail && sonaEmailLanded && !sonaOptedOut;
+  if (!consentVerified && sonaNoEmail && input.textOptIn === true && sonaOptedOut) {
+    console.error("booking: text box ticked but the customer previously texted STOP; consent not recorded", { customerId });
+  }
+  if (input.textOptIn === true && (consentVerified || (consentUnverifiedOk && !sonaHasConsent))) {
+    const { error: consentError } = await supabase
       .from("customers")
       .update({
         sms_consent: true,
@@ -947,8 +967,6 @@ async function createBookingRecordInner(
         ...(consentVerified ? { sms_opted_out_at: null } : {}),
       })
       .eq("id", customerId);
-    if (!consentVerified) consentUpdate = consentUpdate.is("sms_opted_out_at", null);
-    const { error: consentError } = await consentUpdate;
     if (consentError) console.error("could not save text consent", consentError.message);
   }
 
