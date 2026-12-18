@@ -77,12 +77,13 @@ export type MatchedCustomer = {
   archived_at: string | null;
   heard_about_source: string | null;
   payment_mode: string | null;
+  source: string | null;
 };
 
 const MATCH_COLS =
   "id, full_name, email, phone, stripe_customer_id, default_payment_method_id, " +
   "default_payment_method_type, payment_display, service_agreement_accepted_at, " +
-  "service_agreement_version, grandfathered_price_cents, archived_at, heard_about_source, payment_mode";
+  "service_agreement_version, grandfathered_price_cents, archived_at, heard_about_source, payment_mode, source";
 
 // ILIKE treats %, _, and \ as pattern metacharacters — escaping them makes a
 // raw string behave as an exact (case-insensitive) match instead of a
