@@ -74,7 +74,13 @@ export function storeAttribution(tags: AdAttribution): void {
   try {
     window.localStorage.setItem(AD_ATTRIBUTION_STORAGE_KEY, record);
   } catch {
-    /* localStorage blocked or full: the sessionStorage copy below still works */
+    // localStorage blocked or full: the sessionStorage copy below still works. Drop any older record so it
+    // can't outrank these newer tags on read.
+    try {
+      window.localStorage.removeItem(AD_ATTRIBUTION_STORAGE_KEY);
+    } catch {
+      /* nothing more to do */
+    }
   }
   try {
     window.sessionStorage.setItem(AD_ATTRIBUTION_STORAGE_KEY, record);
@@ -87,18 +93,34 @@ export function storeAttribution(tags: AdAttribution): void {
 // then the (per-tab) sessionStorage copy is tried, including the old plain-tags shape.
 export function readStoredAttributionRecord(): StoredAttribution | null {
   try {
-    const rec = parseStored(window.localStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY));
-    if (rec && rec.savedAt !== null && Date.now() - rec.savedAt <= AD_ATTRIBUTION_TTL_MS) return rec;
-    if (window.localStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY) !== null) window.localStorage.removeItem(AD_ATTRIBUTION_STORAGE_KEY);
+    const raw = window.localStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY);
+    if (raw !== null) {
+      let rec: StoredAttribution | null = null;
+      try {
+        rec = parseStored(raw);
+      } catch {
+        /* not valid JSON: removed below */
+      }
+      if (rec && rec.savedAt !== null && Date.now() - rec.savedAt <= AD_ATTRIBUTION_TTL_MS) return rec;
+      window.localStorage.removeItem(AD_ATTRIBUTION_STORAGE_KEY);
+    }
   } catch {
-    /* localStorage blocked or holds junk: fall through to sessionStorage */
+    /* localStorage blocked: fall through to sessionStorage */
   }
   try {
-    const rec = parseStored(window.sessionStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY));
-    if (rec && (rec.savedAt === null || Date.now() - rec.savedAt <= AD_ATTRIBUTION_TTL_MS)) return rec;
-    if (rec) window.sessionStorage.removeItem(AD_ATTRIBUTION_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY);
+    if (raw !== null) {
+      let rec: StoredAttribution | null = null;
+      try {
+        rec = parseStored(raw);
+      } catch {
+        /* not valid JSON: removed below */
+      }
+      if (rec && (rec.savedAt === null || Date.now() - rec.savedAt <= AD_ATTRIBUTION_TTL_MS)) return rec;
+      window.sessionStorage.removeItem(AD_ATTRIBUTION_STORAGE_KEY);
+    }
   } catch {
-    /* storage blocked or holds junk */
+    /* storage blocked */
   }
   return null;
 }
