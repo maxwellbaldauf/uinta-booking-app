@@ -165,9 +165,8 @@ export const isPlaceholderName = (n: string | null | undefined) => (n ?? "").tri
 
 async function isClient(db: Db, c: { id: string; source: string | null; full_name: string | null }): Promise<boolean> {
   if (c.source === "quo_inbound") {
-    // Made by the Quo webhook for someone who called/texted: not a client until they have a real name or a booking.
-    if (!isPlaceholderName(c.full_name)) return true;
-    // placeholder name: fall through to the job / non-lead-property test below
+    // Made by the Quo webhook for someone who called/texted: NOT a client until they book (a job or a non-lead property, tested
+    // below). Having a name does not make them one: the name is whatever the model pulled from a text, and can be wrong.
   } else if (c.source && c.source !== "booking" && c.source !== "contact_form") return true;
   const { data, error } = await db.from("properties").select("plan_status, source, jobs(id)").eq("customer_id", c.id);
   if (error) throw new Error("could not read the customer's properties");
