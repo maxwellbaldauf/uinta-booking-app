@@ -14,9 +14,9 @@ export function AttributionCapture() {
       // Remember WHEN this ad click arrived: Meta's fbc value embeds the click time, and a made-up
       // "now" at booking time can stop Meta matching the booking to the click (see MetaPixel.readMetaCookies).
       if (tags?.fbclid) window.sessionStorage.setItem("uinta_fbclid_at", String(Date.now()));
-      // A new tab or later visit has the stored tags but no per-tab click time: copy the time they were saved,
-      // so the fbc value still carries the real click time (stored tags with an fbclid only, never overwritten).
-      else if (!tags && !window.sessionStorage.getItem("uinta_fbclid_at")) {
+      // No fresh tags on this page: the stored tags (possibly saved by another tab or an earlier visit) decide.
+      // Copy the time they were saved, so the fbc value pairs the stored click id with its own click time.
+      else if (!tags) {
         const stored = readStoredAttributionRecord();
         if (stored?.tags.fbclid && stored.savedAt) window.sessionStorage.setItem("uinta_fbclid_at", String(stored.savedAt));
       }
