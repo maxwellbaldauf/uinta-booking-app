@@ -32,7 +32,8 @@ export async function submitContact(
     { fullName: input.fullName, email: input.email, phone: input.phone },
     "contact_form"
   );
-  await saveLeadAdAttribution(customerId, opts?.adAttribution);
+  // An existing paying customer writing in didn't arrive as a new lead: don't credit an ad with them.
+  if (!(await isRealCustomer(matched))) await saveLeadAdAttribution(customerId, opts?.adAttribution);
 
   let propertyId: string | null = null;
   let city: string | null = null;
