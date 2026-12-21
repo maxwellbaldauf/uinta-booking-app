@@ -8,7 +8,7 @@ import { parseAdAttribution } from "@/lib/adAttribution";
 
 // Saves the ad tags on a lead's customer, once: only when none are stored yet, so a later visit never
 // overwrites the first click. Best effort (logged, never thrown): tags are not worth losing a lead over.
-async function saveLeadAdAttribution(customerId: string, raw: unknown): Promise<void> {
+export async function saveLeadAdAttribution(customerId: string, raw: unknown): Promise<void> {
   const tags = parseAdAttribution(raw);
   if (!tags) return;
   try {

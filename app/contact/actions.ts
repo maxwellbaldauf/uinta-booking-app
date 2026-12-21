@@ -13,6 +13,8 @@ export type ContactSubmitInput = ContactInput & {
   company_site?: string;
   formToken?: string;
   turnstileToken?: string;
+  // Ad-click tags from the browser. Untrusted: re-parsed to the five known keys before anything is saved.
+  adAttribution?: unknown;
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -62,7 +64,7 @@ export async function submitContactForm(input: ContactSubmitInput): Promise<Subm
   if (verdict.action === "reject") return { ok: false, error: verdict.message };
 
   try {
-    await submitContact(clean);
+    await submitContact(clean, { adAttribution: input?.adAttribution });
     return { ok: true };
   } catch (err) {
     console.error("submitContactForm failed", err);

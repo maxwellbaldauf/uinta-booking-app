@@ -239,7 +239,7 @@ async function main() {
   {
     const KEYS: Record<keyof ContactSubmitInput, true> = {
       fullName: true, email: true, phone: true, address: true, iceMakerBrand: true, iceMakerModel: true, message: true,
-      company_site: true, formToken: true, turnstileToken: true,
+      company_site: true, formToken: true, turnstileToken: true, adAttribution: true,
     }; // compile error if a key is added or removed without updating this list
     check("contact input has no business/tenant field", !Object.keys(KEYS).some((k) => /business|tenant|biz|org/i.test(k)));
   }

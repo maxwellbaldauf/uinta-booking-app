@@ -3,7 +3,7 @@ import { geocodeAddress } from "@/lib/geocode";
 import { matchOrCreateCustomer } from "@/lib/customers";
 import { sendLeadAlert } from "@/lib/email/leadAlert";
 import { recordLead } from "@/lib/leadRecord";
-import { isRealCustomer } from "@/lib/leads";
+import { isRealCustomer, saveLeadAdAttribution } from "@/lib/leads";
 import { findCustomerProperty } from "@/lib/propertyReuse";
 
 export type ContactInput = {
@@ -23,7 +23,8 @@ export type ContactInput = {
 export async function submitContact(
   input: ContactInput,
   // The AI chat tool passes "ai_chat"; the contact form leaves it unset.
-  opts?: { channel?: "ai_chat" }
+  // adAttribution: ad-click tags from the visitor's browser (untrusted; re-parsed, saved only if none stored yet).
+  opts?: { channel?: "ai_chat"; adAttribution?: unknown }
 ): Promise<{ customerId: string; propertyId: string | null }> {
   const supabase = businessDb();
 
@@ -31,6 +32,7 @@ export async function submitContact(
     { fullName: input.fullName, email: input.email, phone: input.phone },
     "contact_form"
   );
+  await saveLeadAdAttribution(customerId, opts?.adAttribution);
 
   let propertyId: string | null = null;
   let city: string | null = null;

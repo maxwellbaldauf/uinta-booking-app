@@ -5,6 +5,7 @@ import Link from "next/link";
 import { issueContactFormToken, submitContactForm } from "@/app/contact/actions";
 import { TurnstileWidget } from "@/components/contact/TurnstileWidget";
 import { takeContactPrefill } from "@/lib/contactHandoff";
+import { readStoredAttribution } from "@/lib/adAttribution";
 import { Field, inputStyle, buttonStyle, ErrorBanner } from "@/components/ui/form";
 import { AddressAutocompleteField } from "@/components/booking/AddressAutocompleteField";
 
@@ -92,6 +93,7 @@ export function ContactForm() {
       company_site: decoy,
       formToken,
       turnstileToken: turnstileToken ?? undefined,
+      adAttribution: readStoredAttribution() ?? undefined,
     });
     setBusy(false);
     if (res.ok) setSent(true);
