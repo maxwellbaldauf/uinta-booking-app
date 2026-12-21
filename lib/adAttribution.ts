@@ -45,12 +45,64 @@ export function attributionFromSearch(search: string): AdAttribution | null {
   return parseAdAttribution(o);
 }
 
-// Browser only. sessionStorage (this tab, this visit): not a cookie, nothing is sent anywhere until booking.
-export function readStoredAttribution(): AdAttribution | null {
-  try {
-    const s = window.sessionStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY);
-    return s ? parseAdAttribution(JSON.parse(s)) : null;
-  } catch {
-    return null;
+// How long an ad click's tags are remembered in the browser. 7 days matches Meta's click-attribution window.
+export const AD_ATTRIBUTION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+// What is kept in the browser: the tags plus when they arrived. A tab opened before this shape existed holds the
+// plain tags object in sessionStorage (no savedAt); that is still read, and never expires.
+export type StoredAttribution = { tags: AdAttribution; savedAt: number | null };
+
+function parseStored(raw: string | null): StoredAttribution | null {
+  if (!raw) return null;
+  const v: unknown = JSON.parse(raw);
+  if (!v || typeof v !== "object") return null;
+  const rec = v as Record<string, unknown>;
+  if (rec.tags && typeof rec.tags === "object") {
+    const tags = parseAdAttribution(rec.tags);
+    const savedAt = typeof rec.savedAt === "number" && Number.isFinite(rec.savedAt) ? rec.savedAt : null;
+    return tags && savedAt !== null ? { tags, savedAt } : null;
   }
+  const tags = parseAdAttribution(rec);
+  return tags ? { tags, savedAt: null } : null;
+}
+
+// Browser only. The tags live in localStorage (so a new tab or a later visit still has them) for 7 days, with a
+// sessionStorage copy as the fallback when localStorage is blocked. Not a cookie; nothing is sent anywhere until
+// a booking or contact form is submitted. Never throws.
+export function storeAttribution(tags: AdAttribution): void {
+  const record = JSON.stringify({ tags, savedAt: Date.now() });
+  try {
+    window.localStorage.setItem(AD_ATTRIBUTION_STORAGE_KEY, record);
+  } catch {
+    /* localStorage blocked or full: the sessionStorage copy below still works */
+  }
+  try {
+    window.sessionStorage.setItem(AD_ATTRIBUTION_STORAGE_KEY, record);
+  } catch {
+    /* storage blocked: attribution is simply skipped */
+  }
+}
+
+// The stored tags with their arrival time. Expired or unreadable localStorage records are removed and ignored;
+// then the (per-tab) sessionStorage copy is tried, including the old plain-tags shape.
+export function readStoredAttributionRecord(): StoredAttribution | null {
+  try {
+    const rec = parseStored(window.localStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY));
+    if (rec && rec.savedAt !== null && Date.now() - rec.savedAt <= AD_ATTRIBUTION_TTL_MS) return rec;
+    if (window.localStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY) !== null) window.localStorage.removeItem(AD_ATTRIBUTION_STORAGE_KEY);
+  } catch {
+    /* localStorage blocked or holds junk: fall through to sessionStorage */
+  }
+  try {
+    const rec = parseStored(window.sessionStorage.getItem(AD_ATTRIBUTION_STORAGE_KEY));
+    if (rec && (rec.savedAt === null || Date.now() - rec.savedAt <= AD_ATTRIBUTION_TTL_MS)) return rec;
+    if (rec) window.sessionStorage.removeItem(AD_ATTRIBUTION_STORAGE_KEY);
+  } catch {
+    /* storage blocked or holds junk */
+  }
+  return null;
+}
+
+export function readStoredAttribution(): AdAttribution | null {
+  return readStoredAttributionRecord()?.tags ?? null;
 }
