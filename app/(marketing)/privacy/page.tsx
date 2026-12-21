@@ -164,9 +164,11 @@ export default function PrivacyPage() {
             <strong>Ad campaign tags:</strong> if you arrive from one of our
             ad links, the address can carry campaign tags (such as the
             campaign name and, for Facebook or Instagram ads, a click
-            identifier). We keep them in your browser for that visit only,
-            without cookies, and if you book we save them with your booking
-            so we can tell which ads lead to bookings. They do not change
+            identifier). If you arrive from one of our ads, we keep the ad’s
+            campaign tags in your browser’s local storage (not a cookie) for
+            up to 7 days, so we can tell which ad brought you here. If you
+            book or send us a message, we save those tags with your booking
+            or message. They do not change
             what you see. The Facebook or Instagram click identifier is also
             shared with Meta, as described above.
           </li>
