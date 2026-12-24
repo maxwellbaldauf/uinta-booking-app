@@ -53,9 +53,31 @@ export function arrivalBlockLabel(
   if (blocksNeeded <= 1) return start.label;
 
   const end = ARRIVAL_BLOCKS.find((b) => b.index === index + blocksNeeded - 1);
-  if (!end) return start.label; // defensive: server enforces the range fits within block 7
+  // No end block = a multi-block visit that STARTS in the last block and runs past the end of the day
+  // (settings.last_block_overflow, migration 060). Its arrival window is just that one block.
+  if (!end) return start.label;
 
   return `${to12Hour(start.startsAt)} – ${to12Hour(end.endsAt)}`;
+}
+
+// Minutes of work + travel one block stands for (every block is 90 minutes, back to back).
+export const BLOCK_MINUTES = 90;
+
+function toMinutes(time24: string): number {
+  const [h, m] = time24.split(":").map(Number);
+  return h * 60 + m;
+}
+
+// Business-local "HH:MM" when a visit that starts in block `index` and holds `blocksNeeded` blocks is
+// finished. Normally the end of its last block; when the visit starts in the last block and overflows
+// the day (e.g. a 3-machine job at 4:00 PM) it keeps going 90 minutes per extra block, so the calendar
+// event, invite and tech alert show the TRUE length. Null when the start block is unknown. Capped at
+// 23:59 so it is always a valid same-day wall-clock time.
+export function visitEndTime(index: number | null | undefined, blocksNeeded = 1): string | null {
+  const start = ARRIVAL_BLOCKS.find((b) => b.index === index);
+  if (!start) return null;
+  const minutes = Math.min(toMinutes(start.startsAt) + Math.max(blocksNeeded, 1) * BLOCK_MINUTES, 23 * 60 + 59);
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
 export function isArrivalBlock(value: unknown): value is ArrivalBlock {

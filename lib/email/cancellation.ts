@@ -5,7 +5,7 @@ import { getResend } from "@/lib/email/resend";
 import { loadRecipients, deliverToRecipients, toOutcome } from "@/lib/email/recipients";
 import { renderEmail, detailsTable, escapeHtml } from "@/lib/email/shell";
 import { buildBookingIcs } from "@/lib/ics";
-import { arrivalBlockLabel, ARRIVAL_BLOCKS } from "@/lib/schedule/blocks";
+import { arrivalBlockLabel, ARRIVAL_BLOCKS, visitEndTime } from "@/lib/schedule/blocks";
 import { formatVisitDate } from "@/lib/format";
 import { localToUtc } from "@/lib/time/zone";
 import type { BuiltEmail } from "@/lib/email/types";
@@ -14,6 +14,7 @@ type JobRow = {
   id: string;
   scheduled_date: string;
   arrival_block: number;
+  blocks_needed?: number | null;
   property:
     | { address: string; customer: Cust | null }
     | { address: string; customer: Cust | null }[]
@@ -41,7 +42,7 @@ export async function buildCancellationEmail(
   const supabase = businessDb();
   const { data, error } = await supabase
     .from("jobs")
-    .select("id, scheduled_date, arrival_block, property:properties(address, customer:customers(id, full_name, email))")
+    .select("id, scheduled_date, arrival_block, blocks_needed, property:properties(address, customer:customers(id, full_name, email))")
     .eq("id", jobId)
     .single();
   if (error || !data) return { error: `job not found: ${error?.message ?? jobId}` };
@@ -60,7 +61,8 @@ export async function buildCancellationEmail(
 
   const tz = await businessTz();
   const start = block ? localToUtc(tz, job.scheduled_date, block.startsAt) : new Date();
-  const end = block ? localToUtc(tz, job.scheduled_date, block.endsAt) : new Date();
+  const endTime = visitEndTime(job.arrival_block, job.blocks_needed ?? 1);
+  const end = block && endTime ? localToUtc(tz, job.scheduled_date, endTime) : new Date();
   const ics = buildBookingIcs({
     prodId: brand.icsProdId,
     uid: `job-${job.id}@${brand.icsUidDomain}`,
