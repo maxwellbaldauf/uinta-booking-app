@@ -59,7 +59,7 @@ type Availability = {
 
 type Chosen = { slot: OfferedSlotView; useExistingCard: boolean };
 
-export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { basePriceCents: number | null; influencerToken?: string; bookingNote?: string | null }) {
+export function BookingFlow({ basePriceCents, influencerToken, bookingNote, maxMachines }: { basePriceCents: number | null; influencerToken?: string; bookingNote?: string | null; maxMachines: number }) {
   const complimentary = !!influencerToken;
   const [linkBlocked, setLinkBlocked] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("address");
@@ -148,7 +148,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { 
   }
 
   // Step 1: address + machine count -> open windows.
-  async function handleAddress(address: string, machineCount: 1 | 2) {
+  async function handleAddress(address: string, machineCount: number) {
     setLeadAsked(false);
     setDetails((prev) => ({ ...prev, address }));
     setMachineChoice(machineCount);
@@ -161,7 +161,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { 
         return;
       }
       if (data.status === "multi_machine") {
-        setMachineChoice(3);
+        setMachineChoice(maxMachines + 1);
         return;
       }
       if (data.status === "ok") {
@@ -188,7 +188,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { 
     setBusy(true);
     setError(null);
     try {
-      const data = await fetchAvailability(d, machineChoice === 2 ? 2 : 1);
+      const data = await fetchAvailability(d, machineChoice != null && machineChoice >= 1 && machineChoice <= maxMachines ? machineChoice : 1);
       if (data.error) {
         setError(data.error);
         return;
@@ -247,8 +247,8 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { 
         return;
       }
       if (data.status === "multi_machine") {
-        // A returning customer whose property has 3+ machines on file: booked by phone.
-        setMachineChoice(3);
+        // A returning customer whose property has more machines on file than we take online: booked by phone.
+        setMachineChoice(maxMachines + 1);
         setStep("address");
         return;
       }
@@ -440,6 +440,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote }: { 
         error={error}
         machineChoice={machineChoice}
         onMachineChoice={setMachineChoice}
+        maxMachines={maxMachines}
         basePriceCents={basePriceCents}
         complimentary={complimentary}
         bookingNote={bookingNote ?? null}

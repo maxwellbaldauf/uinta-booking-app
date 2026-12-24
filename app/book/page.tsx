@@ -7,7 +7,7 @@ import { LegalLinks } from "@/components/LegalLinks";
 import { PageInfo } from "@/components/PageInfo";
 import Link from "next/link";
 import { NAP } from "@/lib/site";
-import { formatUsdWhole, getSettings } from "@/lib/settings";
+import { formatUsdWhole, getSettings, getMaxOnlineMachines } from "@/lib/settings";
 import { pageMetadata } from "@/lib/seo";
 import { InfluencerLinkMessage } from "@/components/booking/InfluencerLinkMessage";
 import { cleanInfluencerToken, lookupInfluencerLink } from "@/lib/influencerLinks";
@@ -46,6 +46,14 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
     // blocking booking entirely on a settings-fetch hiccup.
   }
 
+  // Most machines taken online (Uinta 6). A failed read falls back to the old limit of 2, never wider.
+  let maxMachines = 2;
+  try {
+    maxMachines = await getMaxOnlineMachines();
+  } catch {
+    maxMachines = 2;
+  }
+
   // Dated note (content/booking-notes.ts), chosen per request in the business's timezone. A failure
   // here just means no note; it must never break the page.
   let bookingNote: string | null = null;
@@ -59,13 +67,13 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
     <>
       <BrandBar />
       <main className="page" data-clarity-mask="true">
-        {linkProblem ? <InfluencerLinkMessage /> : <BookingFlow basePriceCents={basePriceCents} influencerToken={influencerToken} bookingNote={bookingNote} />}
+        {linkProblem ? <InfluencerLinkMessage /> : <BookingFlow basePriceCents={basePriceCents} influencerToken={influencerToken} bookingNote={bookingNote} maxMachines={maxMachines} />}
       </main>
       <PageInfo heading="How a cleaning works">
         <p style={{ margin: "0 0 var(--space-2)" }}>
           Pick a date and time, add your details, and book. A confirmation email
           with a calendar invite is on its way once you do. We come to your home,
-          and a visit takes about an hour.
+          and a visit takes about an hour per machine.
           {basePriceCents != null
             ? ` A cleaning is ${formatUsdWhole(basePriceCents)} per machine, per visit, all supplies included.`
             : ""}

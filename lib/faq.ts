@@ -35,7 +35,7 @@ export function multiMachineFaq(unitCents: number | null, format: (cents: number
       : "Each machine is the same flat rate per visit, so two machines cost twice as much.";
   return {
     q: "I have more than one ice machine. How does pricing work?",
-    a: `${rule} Choose how many you have when you book, and we’ll set aside enough time to do them all. For three or more, call or text and we’ll book it with you.`,
+    a: `${rule} Choose how many you have when you book, and we’ll set aside enough time to do them all. You can book up to six machines online; for more than six, call or text and we’ll book it with you.`,
   };
 }
 

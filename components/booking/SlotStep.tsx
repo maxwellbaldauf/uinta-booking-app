@@ -5,6 +5,7 @@ import { buttonStyle, secondaryButtonStyle, ErrorBanner } from "@/components/ui/
 import { SlotGrid, type OfferedSlotView } from "./SlotGrid";
 import { MonthSlotPicker, type MonthlyInfo } from "./MonthSlotPicker";
 import { formatUsdWhole } from "@/lib/settings";
+import { visitDurationText } from "@/lib/schedule/blocks";
 
 export type { OfferedSlotView };
 
@@ -52,13 +53,13 @@ export function SlotStep({
         </p>
         {complimentary ? (
           <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
-            Your first cleaning: $0 (complimentary), about {machineCount > 1 ? "two hours" : "an hour"}.
+            Your first cleaning: $0 (complimentary), {visitDurationText(machineCount)}.
           </p>
         ) : totalCents != null && (
           <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
             {machineCount > 1
-              ? `Cleaning is ${formatUsdWhole(totalCents)} per visit for ${machineCount} machines, about two hours.`
-              : `Cleaning is ${formatUsdWhole(totalCents)} per visit, about an hour.`}
+              ? `Cleaning is ${formatUsdWhole(totalCents)} per visit for ${machineCount} machines, ${visitDurationText(machineCount)}.`
+              : `Cleaning is ${formatUsdWhole(totalCents)} per visit, ${visitDurationText(1)}.`}
           </p>
         )}
       </div>

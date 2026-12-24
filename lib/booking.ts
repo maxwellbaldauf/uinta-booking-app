@@ -1,6 +1,6 @@
 import { businessDb, businessTz } from "@/lib/tenant/business";
 import { geocodeAddress } from "@/lib/geocode";
-import { getSettings } from "@/lib/settings";
+import { getSettings, getMaxOnlineMachines } from "@/lib/settings";
 import { isInServiceArea } from "@/lib/serviceArea";
 import {
   getOfferedSlots,
@@ -50,11 +50,11 @@ export class SlotUnavailableError extends Error {}
 // back to a free booking; the action maps it to a calm message with a link to book normally.
 export class InfluencerLinkError extends Error {}
 
-// Three or more ice machines are not booked online (the customer calls or texts).
+// More ice machines than the business takes online are not booked online (the customer calls or texts).
 export class MultiMachineError extends Error {}
 
-// Online booking covers 1 or 2 machines: one arrival block per machine.
-export const MAX_ONLINE_MACHINES = 2;
+// Online booking covers 1..settings.max_machines_per_booking machines (Uinta 6): one arrival block per machine.
+// More than that is booked by phone. Read per request via getMaxOnlineMachines().
 
 // Untrusted client value -> a machine count of at least 1 (missing / garbage = 1).
 export function parseMachineCount(v: unknown): number {
@@ -229,7 +229,7 @@ export async function checkAnonymousAvailability(
   if (!(await isInServiceArea(geo.lat, geo.lng))) return { status: "out_of_area" };
 
   const machineCount = parseMachineCount(requestedMachines);
-  if (machineCount > MAX_ONLINE_MACHINES) return { status: "multi_machine" };
+  if (machineCount > (await getMaxOnlineMachines())) return { status: "multi_machine" };
 
   const { slots, monthly } = await lookupOpenSlots(geo, machineCount);
   if (slots.length === 0) return { status: "no_availability" };
@@ -278,7 +278,7 @@ export async function checkAvailability(
     opts?.machineCount
   );
   // 3+ machines are booked by phone: nothing is looked up or saved here.
-  if (machineCount > MAX_ONLINE_MACHINES) return { status: "multi_machine" };
+  if (machineCount > (await getMaxOnlineMachines())) return { status: "multi_machine" };
   const blocksNeeded = machineCount;
 
   const { slots, monthly } = await lookupOpenSlots(geo, blocksNeeded);
@@ -499,8 +499,9 @@ async function createBookingRecordInner(
     throw new InfluencerLinkError(`This link is for new customers. It looks like you already have an account with us. Please call or text ${NAP.phoneDisplay} and we'll help.`);
   }
   const machines = await resolveMachines(matched, details, { lat: geo.lat, lng: geo.lng }, input.machineCount);
-  if (machines.machineCount > MAX_ONLINE_MACHINES) {
-    throw new MultiMachineError(`We book three or more machines by phone. Please call or text ${NAP.phoneDisplay}.`);
+  const maxMachines = await getMaxOnlineMachines();
+  if (machines.machineCount > maxMachines) {
+    throw new MultiMachineError(`We book more than ${maxMachines} machines by phone. Please call or text ${NAP.phoneDisplay}.`);
   }
   const machineCount = machines.machineCount;
   const blocksNeeded = machineCount;

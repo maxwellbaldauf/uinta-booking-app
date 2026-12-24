@@ -10,16 +10,11 @@ import { GoogleBadge } from "@/components/marketing/GoogleBadge";
 import { bookingPageTestimonial } from "@/content/testimonials";
 
 // "How many ice machines?" lives on the first screen: the count decides how many arrival blocks a
-// visit needs, so it is asked before any times are looked up. 1 and 2 continue online; "3 or more"
-// is booked by phone, so it shows a call-or-text message and cannot be submitted. A returning
-// customer's stored count (if they already have this property) is applied by the server once their
-// contact details come in.
-export type MachineChoice = 1 | 2 | 3;
-const MACHINE_OPTIONS: { value: MachineChoice; label: string }[] = [
-  { value: 1, label: "1" },
-  { value: 2, label: "2" },
-  { value: 3, label: "3 or more" },
-];
+// visit needs, so it is asked before any times are looked up. 1..maxMachines continue online (the
+// business's own limit: Uinta 6); one more tile, "<max+1> or more", is booked by phone, so it shows a
+// call-or-text message and cannot be submitted. A returning customer's stored count (if they already
+// have this property) is applied by the server once their contact details come in.
+export type MachineChoice = number;
 
 // Contact details, collected on the step after a window is chosen.
 export type BookingDetails = {
@@ -50,6 +45,7 @@ export function AddressStep({
   error,
   machineChoice,
   onMachineChoice,
+  maxMachines,
   basePriceCents,
   complimentary,
   bookingNote,
@@ -60,10 +56,12 @@ export function AddressStep({
   error: string | null;
   machineChoice: MachineChoice | null;
   onMachineChoice: (choice: MachineChoice) => void;
+  // Most machines this business books online; choosing maxMachines + 1 means "more than that".
+  maxMachines: number;
   basePriceCents: number | null;
   complimentary?: boolean;
   bookingNote?: string | null;
-  onSubmit: (address: string, machineCount: 1 | 2) => void;
+  onSubmit: (address: string, machineCount: number) => void;
 }) {
   const quote = bookingPageTestimonial();
   const [address, setAddress] = useState(initialAddress ?? "");
@@ -73,7 +71,9 @@ export function AddressStep({
 
   const addressError =
     validateContact({ fullName: "x", email: "x@x.co", phone: "8015550100", address }).address ?? null;
-  const machinesOk = machineChoice === 1 || machineChoice === 2;
+  const machinesOk = machineChoice != null && machineChoice >= 1 && machineChoice <= maxMachines;
+  const tooMany = machineChoice != null && machineChoice > maxMachines;
+  const options = Array.from({ length: maxMachines + 1 }, (_, i) => i + 1);
   const canSubmit = !addressError && machinesOk && !busy;
   const shownError = touched ? addressError : null;
 
@@ -85,7 +85,7 @@ export function AddressStep({
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!canSubmit || (machineChoice !== 1 && machineChoice !== 2)) return;
+    if (!canSubmit || machineChoice == null) return;
     onSubmit(address.trim(), machineChoice);
   }
 
@@ -135,44 +135,34 @@ export function AddressStep({
         <legend style={{ padding: 0, marginBottom: "var(--space-2)", fontSize: 14, fontWeight: 600 }}>
           How many ice machines?
         </legend>
-        <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-          {MACHINE_OPTIONS.map((o) => {
-            const selected = machineChoice === o.value;
+        <div className="machine-picker">
+          {options.map((n) => {
+            const more = n === maxMachines + 1;
+            const selected = machineChoice === n;
             return (
               <label
-                key={o.value}
-                htmlFor={`book-machines-${o.value}`}
-                style={{
-                  display: "flex",
-                  gap: 10,
-                  alignItems: "center",
-                  minHeight: 48,
-                  padding: "10px var(--space-4)",
-                  cursor: "pointer",
-                  fontSize: 16,
-                  flex: "1 1 0",
-                  border: `1px solid ${selected ? "var(--color-primary)" : "var(--color-border)"}`,
-                  background: selected ? "var(--color-bg-subtle)" : "var(--color-bg)",
-                  borderRadius: "var(--radius)",
-                }}
+                key={n}
+                htmlFor={`book-machines-${n}`}
+                className={`machine-picker__tile${selected ? " machine-picker__tile--on" : ""}`}
               >
                 <input
-                  id={`book-machines-${o.value}`}
+                  id={`book-machines-${n}`}
                   type="radio"
                   name="machines"
-                  value={o.value}
+                  value={n}
                   checked={selected}
-                  onChange={() => onMachineChoice(o.value)}
-                  style={{ width: 20, height: 20, flexShrink: 0, margin: 0 }}
+                  onChange={() => onMachineChoice(n)}
+                  className="machine-picker__input"
                 />
-                <span style={{ whiteSpace: "nowrap" }}>{o.label}</span>
+                <span aria-hidden="true">{more ? `${n}+` : n}</span>
+                <span className="machine-picker__sr">{more ? `${n} or more machines` : n === 1 ? "1 machine" : `${n} machines`}</span>
               </label>
             );
           })}
         </div>
-        {machineChoice === 3 && (
+        {tooMany && (
           <p role="status" style={{ margin: 0, color: "var(--color-fg-muted)" }}>
-            For three or more machines, we book directly. Call or text{" "}
+            For {machineChoice} or more machines, we book directly. Call or text{" "}
             <a href={NAP.phoneHref}>{NAP.phoneDisplay}</a> and we&apos;ll set it up with you.
           </p>
         )}

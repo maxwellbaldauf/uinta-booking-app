@@ -25,6 +25,9 @@ export const ARRIVAL_BLOCKS: ArrivalBlockDef[] = [
   { index: 7, startsAt: "16:00", endsAt: "17:30", label: "4:00–5:30 PM" },
 ];
 
+// Longest arrival window (in blocks) ever shown to a customer: 2 x 90 min = 3 hours.
+export const ARRIVAL_WINDOW_MAX_BLOCKS = 2;
+
 export const ARRIVAL_BLOCK_OPTIONS: { value: ArrivalBlock; label: string }[] =
   ARRIVAL_BLOCKS.map((b) => ({ value: b.index, label: b.label }));
 
@@ -52,7 +55,11 @@ export function arrivalBlockLabel(
   if (!start) return `Block ${index}`;
   if (blocksNeeded <= 1) return start.label;
 
-  const end = ARRIVAL_BLOCKS.find((b) => b.index === index + blocksNeeded - 1);
+  // The ARRIVAL WINDOW a customer is promised never exceeds ARRIVAL_WINDOW_MAX_BLOCKS blocks (3 hours), however
+  // many machines the visit has: a 6-machine job still reserves 6 blocks on the schedule (see visitEndTime and
+  // blocks_needed), but the customer is only told "arrive between X and X+3h".
+  const windowBlocks = Math.min(blocksNeeded, ARRIVAL_WINDOW_MAX_BLOCKS);
+  const end = ARRIVAL_BLOCKS.find((b) => b.index === index + windowBlocks - 1);
   // No end block = a multi-block visit that STARTS in the last block and runs past the end of the day
   // (settings.last_block_overflow, migration 060). Its arrival window is just that one block.
   if (!end) return start.label;
@@ -78,6 +85,20 @@ export function visitEndTime(index: number | null | undefined, blocksNeeded = 1)
   if (!start) return null;
   const minutes = Math.min(toMinutes(start.startsAt) + Math.max(blocksNeeded, 1) * BLOCK_MINUTES, 23 * 60 + 59);
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+// "7:00 PM"-style version of visitEndTime, for showing the owner when a long visit really finishes.
+export function visitEndLabel(index: number | null | undefined, blocksNeeded = 1): string | null {
+  const end = visitEndTime(index, blocksNeeded);
+  return end ? to12Hour(end) : null;
+}
+
+// Rough on-site duration for N machines, for customer-facing copy: about an hour per machine.
+export function visitDurationText(machines: number): string {
+  const n = Math.max(1, Math.trunc(machines) || 1);
+  if (n === 1) return "about an hour";
+  const word = ["", "", "two", "three", "four", "five", "six"][n] ?? String(n);
+  return `about ${word} hours`;
 }
 
 export function isArrivalBlock(value: unknown): value is ArrivalBlock {

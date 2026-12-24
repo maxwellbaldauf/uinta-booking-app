@@ -23,13 +23,15 @@ export type Settings = {
   business_email: string | null;
   business_phone: string | null;
   clustering_paused: boolean;
+  // Most ice machines one online booking can have (Uinta 6; 2 where the column is unchanged).
+  max_machines_per_booking: number;
 };
 
 const SETTINGS_COLUMNS =
   "base_price_cents, commercial_price_cents, service_interval_months, service_center_lat, " +
   "service_center_lng, service_area_max_miles, match_radius_miles, " +
   "lookahead_days, max_jobs_per_tech_per_day, weekly_days_off, " +
-  "same_day_cutoff, business_name, business_email, business_phone, clustering_paused";
+  "same_day_cutoff, business_name, business_email, business_phone, clustering_paused, max_machines_per_booking";
 
 // Cache for the lifetime of a server request / a warm serverless instance.
 // The settings row changes rarely and only from Project A's settings page.
@@ -51,6 +53,13 @@ export async function getSettings(): Promise<Settings> {
 
   cached = { at: Date.now(), value: data as unknown as Settings };
   return cached.value;
+}
+
+// How many machines this business takes online. Falls back to 2 (the historical limit) if the value is
+// missing, so a stale or odd row can never open booking wider than intended.
+export async function getMaxOnlineMachines(): Promise<number> {
+  const n = Number((await getSettings()).max_machines_per_booking);
+  return Number.isInteger(n) && n >= 1 && n <= 6 ? n : 2;
 }
 
 export function formatUsd(cents: number): string {
