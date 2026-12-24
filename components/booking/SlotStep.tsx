@@ -47,7 +47,7 @@ export function SlotStep({
         <h1 style={{ fontSize: 22, margin: 0 }}>Choose a time</h1>
         <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0" }}>
           {machineCount > 1
-            ? "We'll give you a 3-hour arrival window."
+            ? "Each time shown is your arrival window (the last time of the day is a 90-minute window)."
             : "We'll give you a 90-minute arrival window."}
         </p>
         {complimentary ? (
