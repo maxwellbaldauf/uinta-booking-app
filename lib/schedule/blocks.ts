@@ -87,8 +87,19 @@ export function visitEndTime(index: number | null | undefined, blocksNeeded = 1)
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+// End time of the CUSTOMER-facing calendar invite: the visit's true length, but never more than the longest arrival
+// window we promise (ARRIVAL_WINDOW_MAX_BLOCKS blocks = 3 hours). A 6-machine visit still occupies the owner's
+// calendar for its real length (visitEndTime); the customer's invite just shows their 3-hour arrival window.
+export function customerInviteEndTime(index: number | null | undefined, blocksNeeded = 1): string | null {
+  return visitEndTime(index, Math.min(Math.max(blocksNeeded, 1), ARRIVAL_WINDOW_MAX_BLOCKS));
+}
+
 // "7:00 PM"-style version of visitEndTime, for showing the owner when a long visit really finishes.
 export function visitEndLabel(index: number | null | undefined, blocksNeeded = 1): string | null {
+  const start = ARRIVAL_BLOCKS.find((b) => b.index === index);
+  if (!start) return null;
+  // visitEndTime is capped at 23:59 for calendar validity; the owner should still be told when a visit runs past midnight.
+  if (toMinutes(start.startsAt) + Math.max(blocksNeeded, 1) * BLOCK_MINUTES >= 24 * 60) return "past midnight";
   const end = visitEndTime(index, blocksNeeded);
   return end ? to12Hour(end) : null;
 }

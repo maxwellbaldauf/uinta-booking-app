@@ -72,6 +72,8 @@ export function AddressStep({
   const addressError =
     validateContact({ fullName: "x", email: "x@x.co", phone: "8015550100", address }).address ?? null;
   const machinesOk = machineChoice != null && machineChoice >= 1 && machineChoice <= maxMachines;
+  // A business that takes at most 2 machines online keeps the original two-radios-plus-"3 or more" look unchanged.
+  const legacyPicker = maxMachines <= 2;
   const tooMany = machineChoice != null && machineChoice > maxMachines;
   const options = Array.from({ length: maxMachines + 1 }, (_, i) => i + 1);
   const canSubmit = !addressError && machinesOk && !busy;
@@ -135,34 +137,72 @@ export function AddressStep({
         <legend style={{ padding: 0, marginBottom: "var(--space-2)", fontSize: 14, fontWeight: 600 }}>
           How many ice machines?
         </legend>
-        <div className="machine-picker">
-          {options.map((n) => {
-            const more = n === maxMachines + 1;
-            const selected = machineChoice === n;
-            return (
-              <label
-                key={n}
-                htmlFor={`book-machines-${n}`}
-                className={`machine-picker__tile${selected ? " machine-picker__tile--on" : ""}`}
-              >
-                <input
-                  id={`book-machines-${n}`}
-                  type="radio"
-                  name="machines"
-                  value={n}
-                  checked={selected}
-                  onChange={() => onMachineChoice(n)}
-                  className="machine-picker__input"
-                />
-                <span aria-hidden="true">{more ? `${n}+` : n}</span>
-                <span className="machine-picker__sr">{more ? `${n} or more machines` : n === 1 ? "1 machine" : `${n} machines`}</span>
-              </label>
-            );
-          })}
-        </div>
+        {legacyPicker ? (
+          <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+            {options.map((n) => {
+              const selected = machineChoice === n;
+              return (
+                <label
+                  key={n}
+                  htmlFor={`book-machines-${n}`}
+                  style={{
+                    display: "flex",
+                    gap: 10,
+                    alignItems: "center",
+                    minHeight: 48,
+                    padding: "10px var(--space-4)",
+                    cursor: "pointer",
+                    fontSize: 16,
+                    flex: "1 1 0",
+                    border: `1px solid ${selected ? "var(--color-primary)" : "var(--color-border)"}`,
+                    background: selected ? "var(--color-bg-subtle)" : "var(--color-bg)",
+                    borderRadius: "var(--radius)",
+                  }}
+                >
+                  <input
+                    id={`book-machines-${n}`}
+                    type="radio"
+                    name="machines"
+                    value={n}
+                    checked={selected}
+                    onChange={() => onMachineChoice(n)}
+                    style={{ width: 20, height: 20, flexShrink: 0, margin: 0 }}
+                  />
+                  <span style={{ whiteSpace: "nowrap" }}>{n === maxMachines + 1 ? `${n} or more` : n}</span>
+                </label>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="machine-picker">
+            {options.map((n) => {
+              const more = n === maxMachines + 1;
+              const selected = machineChoice === n;
+              return (
+                <label
+                  key={n}
+                  htmlFor={`book-machines-${n}`}
+                  className={`machine-picker__tile${selected ? " machine-picker__tile--on" : ""}`}
+                >
+                  <input
+                    id={`book-machines-${n}`}
+                    type="radio"
+                    name="machines"
+                    value={n}
+                    checked={selected}
+                    onChange={() => onMachineChoice(n)}
+                    className="machine-picker__input"
+                  />
+                  <span aria-hidden="true">{more ? `${n}+` : n}</span>
+                  <span className="machine-picker__sr">{more ? `${n} or more machines` : n === 1 ? "1 machine" : `${n} machines`}</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
         {tooMany && (
           <p role="status" style={{ margin: 0, color: "var(--color-fg-muted)" }}>
-            For {machineChoice} or more machines, we book directly. Call or text{" "}
+            {legacyPicker ? "For three or more machines" : `For ${machineChoice} or more machines`}, we book directly. Call or text{" "}
             <a href={NAP.phoneHref}>{NAP.phoneDisplay}</a> and we&apos;ll set it up with you.
           </p>
         )}

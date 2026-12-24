@@ -5,7 +5,7 @@ import { getResend } from "@/lib/email/resend";
 import { loadRecipients, deliverToRecipients, toOutcome } from "@/lib/email/recipients";
 import { renderEmail, detailsTable, escapeHtml } from "@/lib/email/shell";
 import { buildBookingIcs } from "@/lib/ics";
-import { arrivalBlockLabel, ARRIVAL_BLOCKS, visitEndTime } from "@/lib/schedule/blocks";
+import { arrivalBlockLabel, ARRIVAL_BLOCKS, customerInviteEndTime } from "@/lib/schedule/blocks";
 import { formatVisitDate } from "@/lib/format";
 import { localToUtc } from "@/lib/time/zone";
 import type { BuiltEmail } from "@/lib/email/types";
@@ -61,7 +61,7 @@ export async function buildCancellationEmail(
 
   const tz = await businessTz();
   const start = block ? localToUtc(tz, job.scheduled_date, block.startsAt) : new Date();
-  const endTime = visitEndTime(job.arrival_block, job.blocks_needed ?? 1);
+  const endTime = customerInviteEndTime(job.arrival_block, job.blocks_needed ?? 1);
   const end = block && endTime ? localToUtc(tz, job.scheduled_date, endTime) : new Date();
   const ics = buildBookingIcs({
     prodId: brand.icsProdId,

@@ -2,7 +2,7 @@ import { getVisitByToken } from "@/lib/visit";
 import { getEmailBrand } from "@/lib/email/brand";
 import { getSettings } from "@/lib/settings";
 import { businessTz } from "@/lib/tenant/business";
-import { ARRIVAL_BLOCKS, visitEndTime } from "@/lib/schedule/blocks";
+import { ARRIVAL_BLOCKS, customerInviteEndTime } from "@/lib/schedule/blocks";
 import { localToUtc } from "@/lib/time/zone";
 import { getAppBaseUrl } from "@/lib/url";
 import { buildBookingIcs } from "@/lib/ics";
@@ -18,7 +18,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   if (!visit || visit.status !== "scheduled" || !visit.canModify) return new Response("This visit link is no longer active.", { status: 404 });
 
   const startBlock = ARRIVAL_BLOCKS.find((b) => b.index === visit.arrivalBlock);
-  const endTime = visitEndTime(visit.arrivalBlock, visit.blocksNeeded);
+  const endTime = customerInviteEndTime(visit.arrivalBlock, visit.blocksNeeded);
   if (!startBlock || !endTime) return new Response("No arrival window yet.", { status: 404 });
 
   const [brand, settings, tz, baseUrl] = await Promise.all([getEmailBrand(), getSettings(), businessTz(), getAppBaseUrl()]);

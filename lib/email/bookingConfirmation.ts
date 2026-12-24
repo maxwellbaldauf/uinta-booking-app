@@ -9,7 +9,7 @@ import { renderEmail, detailsTable, buttonRow, escapeHtml } from "@/lib/email/sh
 import { buildBookingIcs } from "@/lib/ics";
 import { agreementBlocksFor, agreementPdfFilenameFor } from "@/lib/agreement";
 import { loadCustomerAgreement } from "@/lib/agreementFrequency";
-import { arrivalBlockLabel, ARRIVAL_BLOCKS, visitEndTime } from "@/lib/schedule/blocks";
+import { arrivalBlockLabel, ARRIVAL_BLOCKS, customerInviteEndTime } from "@/lib/schedule/blocks";
 import { formatVisitDate } from "@/lib/format";
 import { localToUtc } from "@/lib/time/zone";
 import { getAppBaseUrl } from "@/lib/url";
@@ -115,7 +115,7 @@ export async function buildBookingConfirmationEmail(
   const tz = await businessTz();
   const start = block ? localToUtc(tz, job.scheduled_date, block.startsAt) : new Date();
   // The invite runs for the true length of the visit (blocks_needed x 90 min), same as the calendar-link route.
-  const endTime = visitEndTime(job.arrival_block, job.blocks_needed);
+  const endTime = customerInviteEndTime(job.arrival_block, job.blocks_needed);
   const end = block && endTime ? localToUtc(tz, job.scheduled_date, endTime) : new Date();
   const ics = buildBookingIcs({
     prodId: brand.icsProdId,
