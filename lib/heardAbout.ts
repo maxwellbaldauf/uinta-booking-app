@@ -3,13 +3,14 @@
 // are stable machine keys, not display labels, so wording can change later
 // without a data migration; the field app keeps its own copy of the labels for
 // the dashboard tally. Dependency-free on purpose (client + server import it).
-// Matches the CHECK constraints in uinta-field-app migrations 016 + 042.
+// Matches the CHECK constraints in uinta-field-app migrations 016 + 042 + 062.
 
 export const HEARD_ABOUT_OPTIONS = [
   { key: "google_search", label: "Google Search" },
   { key: "ai_search", label: "AI Search Recommendation (Claude, ChatGPT, Gemini, etc)" },
   { key: "social_media", label: "Social Media post" },
   { key: "facebook_ig_ad", label: "Facebook or Instagram ad" },
+  { key: "mailer", label: "Mailer" },
   { key: "referral", label: "Referral" },
   { key: "other", label: "Other" },
 ] as const;
@@ -36,6 +37,16 @@ function cleanDetail(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const flat = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   return Array.from(flat).slice(0, HEARD_ABOUT_DETAIL_MAX).join("").trim();
+}
+
+// The option to pre-select for someone who arrived from a mailed letter's QR code (its ad tags), else
+// null. Only a starting value for the step: the customer can change it, and it is never sent unseen.
+export function heardAboutFromTags(
+  tags: { utm_source?: string; utm_medium?: string } | null
+): HeardAboutSource | null {
+  const mailer =
+    tags?.utm_source?.toLowerCase() === "mailer" || tags?.utm_medium?.toLowerCase() === "direct_mail";
+  return mailer ? "mailer" : null;
 }
 
 export type HeardAboutParse =

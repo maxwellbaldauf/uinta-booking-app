@@ -549,7 +549,8 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote, maxM
       <HeardAboutStep
         initial={heardAbout}
         error={error}
-        onBack={() => {
+        onBack={(current) => {
+          setHeardAbout(current);
           setError(null);
           setStep("contact");
         }}

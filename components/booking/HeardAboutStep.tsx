@@ -5,10 +5,12 @@ import { buttonStyle, inputStyle, invalidInputStyle, secondaryButtonStyle } from
 import {
   HEARD_ABOUT_DETAIL_MAX,
   HEARD_ABOUT_OPTIONS,
+  heardAboutFromTags,
   parseHeardAbout,
   type HeardAboutAnswer,
   type HeardAboutSource,
 } from "@/lib/heardAbout";
+import { readStoredAttribution } from "@/lib/adAttribution";
 
 // Which options carry a text box that is always visible beneath them.
 const DETAIL_LABEL: Partial<Record<HeardAboutSource, string>> = {
@@ -30,10 +32,14 @@ export function HeardAboutStep({
   initial: HeardAboutAnswer | null;
   // From a rejected booking (server said the answer was missing / invalid).
   error: string | null;
-  onBack: () => void;
+  // Carries the current pick (if any) so coming back never replaces it with the QR-code default.
+  onBack: (current: HeardAboutAnswer | null) => void;
   onContinue: (answer: HeardAboutAnswer) => void;
 }) {
-  const [source, setSource] = useState<HeardAboutSource | null>(initial?.source ?? null);
+  // This step only ever renders in the browser (after earlier steps), so reading storage here is safe.
+  const [source, setSource] = useState<HeardAboutSource | null>(
+    () => initial?.source ?? heardAboutFromTags(readStoredAttribution())
+  );
   const [details, setDetails] = useState<Partial<Record<HeardAboutSource, string>>>(
     initial?.detail && initial.source ? { [initial.source]: initial.detail } : {}
   );
@@ -199,7 +205,7 @@ export function HeardAboutStep({
       <div style={{ display: "flex", gap: "var(--space-2)" }}>
         <button
           type="button"
-          onClick={onBack}
+          onClick={() => onBack(source ? { source, detail: details[source] ?? null } : null)}
           style={{
             ...secondaryButtonStyle,
             width: "auto",
