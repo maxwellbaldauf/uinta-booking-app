@@ -7,7 +7,7 @@ import { ErrorBanner, buttonStyle, secondaryButtonStyle } from "@/components/ui/
 import { AddressStep, EMPTY_DETAILS, type BookingDetails, type MachineChoice } from "./AddressStep";
 import { ContactStep } from "./ContactStep";
 import { AgreementStep } from "./AgreementStep";
-import { HeardAboutStep } from "./HeardAboutStep";
+import { HeardAboutStep, type HeardAboutDraft } from "./HeardAboutStep";
 import type { HeardAboutAnswer } from "@/lib/heardAbout";
 import { readStoredAttribution } from "@/lib/adAttribution";
 import { readMetaCookies, trackMetaLead } from "@/components/MetaPixel";
@@ -81,6 +81,8 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote, maxM
   // "How did you hear about us?" - only asked of first-time bookers; the server
   // decides (sourceRequired) and re-validates on submit.
   const [heardAbout, setHeardAbout] = useState<HeardAboutAnswer | null>(null);
+  // What was on that step when the customer pressed Back, so returning shows it as they left it.
+  const [heardDraft, setHeardDraft] = useState<HeardAboutDraft | null>(null);
   // True when the server bounced a finished booking back to the source step: on
   // continue, re-submit it (slot and payment are still held) instead of walking
   // the later steps again.
@@ -548,14 +550,18 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote, maxM
     return (
       <HeardAboutStep
         initial={heardAbout}
+        draft={heardDraft}
         error={error}
         onBack={(current) => {
-          setHeardAbout(current);
+          setHeardDraft(current);
+          // Going back walks the later steps again instead of re-submitting a held booking.
+          setResumeBooking(false);
           setError(null);
           setStep("contact");
         }}
         onContinue={(answer) => {
           setHeardAbout(answer);
+          setHeardDraft(null);
           setError(null);
           if (resumeBooking && chosen) {
             setResumeBooking(false);

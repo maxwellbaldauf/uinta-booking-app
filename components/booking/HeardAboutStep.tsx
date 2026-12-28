@@ -18,6 +18,12 @@ const DETAIL_LABEL: Partial<Record<HeardAboutSource, string>> = {
   other: "Other:",
 };
 
+// The step's on-screen state: the pick and everything typed, whether or not it was submitted.
+export type HeardAboutDraft = {
+  source: HeardAboutSource | null;
+  details: Partial<Record<HeardAboutSource, string>>;
+};
+
 // "How did you hear about us?" — shown to first-time bookers only (the server
 // decides; see heardAboutRequired in lib/booking.ts). Single choice. Focusing or
 // typing in the Referral / Other box selects that option. Text typed under an
@@ -25,6 +31,7 @@ const DETAIL_LABEL: Partial<Record<HeardAboutSource, string>> = {
 // back) but never submitted: only the selected option's text goes out.
 export function HeardAboutStep({
   initial,
+  draft,
   error: serverError,
   onBack,
   onContinue,
@@ -32,16 +39,17 @@ export function HeardAboutStep({
   initial: HeardAboutAnswer | null;
   // From a rejected booking (server said the answer was missing / invalid).
   error: string | null;
-  // Carries the current pick (if any) so coming back never replaces it with the QR-code default.
-  onBack: (current: HeardAboutAnswer | null) => void;
+  draft: HeardAboutDraft | null;
+  // Carries what is on screen, so coming back never replaces it with an older answer or the QR default.
+  onBack: (current: HeardAboutDraft) => void;
   onContinue: (answer: HeardAboutAnswer) => void;
 }) {
   // This step only ever renders in the browser (after earlier steps), so reading storage here is safe.
   const [source, setSource] = useState<HeardAboutSource | null>(
-    () => initial?.source ?? heardAboutFromTags(readStoredAttribution())
+    () => (draft ? draft.source : (initial?.source ?? heardAboutFromTags(readStoredAttribution())))
   );
   const [details, setDetails] = useState<Partial<Record<HeardAboutSource, string>>>(
-    initial?.detail && initial.source ? { [initial.source]: initial.detail } : {}
+    draft?.details ?? (initial?.detail && initial.source ? { [initial.source]: initial.detail } : {})
   );
   const [clientError, setClientError] = useState<{ msg: string; field: "choice" | "other" } | null>(
     null
@@ -205,7 +213,7 @@ export function HeardAboutStep({
       <div style={{ display: "flex", gap: "var(--space-2)" }}>
         <button
           type="button"
-          onClick={() => onBack(source ? { source, detail: details[source] ?? null } : null)}
+          onClick={() => onBack({ source, details })}
           style={{
             ...secondaryButtonStyle,
             width: "auto",
