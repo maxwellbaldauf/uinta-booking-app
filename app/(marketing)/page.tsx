@@ -71,12 +71,21 @@ export default async function HomePage({
 
   const homeFaq = [multiMachineFaq(priceCents, formatUsdWhole), ...HOME_FAQ];
 
-  let cityNames: string[] = [];
+  let cityPages: { slug: string; name: string }[] = [];
   try {
-    cityNames = (await getPublishedCityPages()).map((c) => c.name);
+    cityPages = await getPublishedCityPages();
   } catch {
-    cityNames = [];
+    cityPages = [];
   }
+  const cityNames = cityPages.map((c) => c.name);
+  // A city name links only while its /service-areas page is published, so the
+  // homepage can't point at a 404; otherwise it stays plain text.
+  const city = (slug: string, name: string) =>
+    cityPages.some((c) => c.slug === slug) ? (
+      <Link href={`/service-areas/${slug}`}>{name}</Link>
+    ) : (
+      name
+    );
 
   const schema = [
     localBusinessSchema({
@@ -402,10 +411,13 @@ export default async function HomePage({
             ice.
           </p>
           <p>
-            <strong>Where we work.</strong> Based in Lehi, serving a 75-mile
-            radius across Utah County and Salt Lake County, including Alpine,
-            Highland, Salt Lake City, Holladay, Park City, Heber City, Draper,
-            and Sandy.{" "}
+            <strong>Where we work.</strong> Based in {city("lehi", "Lehi")},
+            serving a 75-mile radius across Utah County and Salt Lake County,
+            including {city("alpine", "Alpine")}, {city("highland", "Highland")},{" "}
+            {city("salt-lake-city", "Salt Lake City")},{" "}
+            {city("holladay", "Holladay")}, {city("park-city", "Park City")}, Heber
+            City, {city("draper", "Draper")},{" "}
+            {city("south-jordan", "South Jordan")}, and Sandy.{" "}
             <Link href="/service-areas">The full list of cities we serve</Link>.
           </p>
           <p>
