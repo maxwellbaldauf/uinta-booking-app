@@ -40,6 +40,7 @@ type AutocompleteRequest = {
   sessionToken: AutocompleteSessionToken;
   includedPrimaryTypes?: string[];
   region?: string;
+  locationBias?: { north: number; south: number; east: number; west: number };
 };
 
 type PlacesLibrary = {

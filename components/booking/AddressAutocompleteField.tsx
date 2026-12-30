@@ -15,6 +15,11 @@ type Suggestion = { id: string; text: string; prediction: PlacePrediction };
 // types in Google's place-types table. Adjust if non-address results show up.
 const ADDRESS_PRIMARY_TYPES = ["street_address", "premise", "subpremise", "route"];
 
+// Prefer addresses around the service area: a box roughly 75 miles each way from Lehi. This is a
+// bias, not a restriction, so an address anywhere else can still be picked (the server's radius
+// check decides what is served).
+const SERVICE_AREA_BIAS = { north: 41.47, south: 39.31, east: -110.45, west: -113.29 };
+
 const MIN_INPUT_LENGTH = 3;
 const DEBOUNCE_MS = 400;
 
@@ -82,6 +87,7 @@ export function AddressAutocompleteField({
         sessionToken: sessionTokenRef.current,
         includedPrimaryTypes: ADDRESS_PRIMARY_TYPES,
         region: "us",
+        locationBias: SERVICE_AREA_BIAS,
       });
       if (requestId !== requestIdRef.current) return; // superseded by a later keystroke
 

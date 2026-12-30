@@ -10,6 +10,7 @@ import { AgreementStep } from "./AgreementStep";
 import { HeardAboutStep, type HeardAboutDraft } from "./HeardAboutStep";
 import type { HeardAboutAnswer } from "@/lib/heardAbout";
 import { readStoredAttribution } from "@/lib/adAttribution";
+import { trackBookingStep, type BookingEvent } from "@/lib/clarityEvents";
 import { readMetaCookies, trackMetaLead } from "@/components/MetaPixel";
 import { InfluencerLinkMessage } from "./InfluencerLinkMessage";
 import { SlotStep, type OfferedSlotView } from "./SlotStep";
@@ -34,6 +35,17 @@ type Step =
   | "submitting"
   | "done"
   | "dead_end";
+
+// Screens that count as reaching a booking step (see lib/clarityEvents.ts).
+const STEP_EVENTS: Partial<Record<Step, BookingEvent>> = {
+  slots: "book_times_shown",
+  contact: "book_time_picked",
+  source: "book_source_shown",
+  agreement: "book_agreement_shown",
+  card: "book_card_shown",
+  payment: "book_card_shown",
+  done: "book_booked",
+};
 
 type Availability = {
   slots: OfferedSlotView[];
@@ -90,6 +102,17 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote, maxM
   const [result, setResult] = useState<CreateBookingResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const name = STEP_EVENTS[step];
+    if (name) trackBookingStep(name);
+  }, [step]);
+
+  const deadEndKind = deadEnd?.kind;
+  useEffect(() => {
+    if (deadEndKind === "out_of_area") trackBookingStep("book_outside_area");
+    if (deadEndKind === "no_availability") trackBookingStep("book_no_times");
+  }, [deadEndKind]);
 
   // One lookup, two shapes: the address alone (first screen, writes nothing) or the full contact
   // details (contact step: customer match, agreement / source flags, "saw open times" lead).
@@ -154,6 +177,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote, maxM
     setLeadAsked(false);
     setDetails((prev) => ({ ...prev, address }));
     setMachineChoice(machineCount);
+    trackBookingStep("book_address_submitted");
     setBusy(true);
     setError(null);
     try {
@@ -259,6 +283,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote, maxM
         setStep("dead_end");
         return;
       }
+      trackBookingStep("book_contact_submitted");
       const next = toAvailability(data);
       setAvailability(next);
       // Never submit an answer the server isn't asking for (e.g. the email is an existing
@@ -588,6 +613,7 @@ export function BookingFlow({ basePriceCents, influencerToken, bookingNote, maxM
           setStep(availability.sourceRequired ? "source" : "contact");
         }}
         onContinue={() => {
+          trackBookingStep("book_agreement_accepted");
           setAgreementAccepted(true);
           setError(null);
           goToPayment(availability, details, chosen, { agreed: true });

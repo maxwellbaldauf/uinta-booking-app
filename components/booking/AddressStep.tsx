@@ -98,7 +98,15 @@ export function AddressStep({
       style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
     >
       <div>
-        <h1 style={{ fontSize: 22, margin: 0 }}>Book a cleaning</h1>
+        <h1 style={{ fontSize: 22, margin: 0 }}>Book an ice machine cleaning</h1>
+        {/* Same facts as "How a cleaning works" below the form: keep them in step. */}
+        <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0", fontSize: 14 }}>
+          At your home, about an hour per machine. Questions? Call or text{" "}
+          <a href={NAP.phoneHref} style={{ color: "inherit", whiteSpace: "nowrap" }}>
+            {NAP.phoneDisplay}
+          </a>
+          .
+        </p>
         {basePriceCents != null && (
           <p style={{ color: "var(--color-fg-muted)", margin: "4px 0 0", fontSize: 14 }}>
             {complimentary
