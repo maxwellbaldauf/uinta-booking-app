@@ -177,7 +177,10 @@ export default async function HomePage({
               again.
             </li>
             <li>The cubes come out hollow, soft, or fused together in a sheet.</li>
-            <li>The clean light came on a while ago and you’ve been ignoring it.</li>
+            <li>
+              <Link href="/clean-light">The clean light came on</Link> a while ago
+              and you’ve been ignoring it.
+            </li>
             <li>Something smells musty when you open the door.</li>
           </ul>
           <p>

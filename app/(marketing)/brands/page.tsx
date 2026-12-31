@@ -201,7 +201,7 @@ export default function BrandsPage() {
               history.
             </p>
             <p>
-              <Link href="/troubleshooting#clean-light">
+              <Link href="/clean-light">
                 Why a clean light stays on
               </Link>
               .
