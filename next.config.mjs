@@ -82,6 +82,17 @@ const nextConfig = {
           { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY },
         ],
       },
+      // /clean-light alone may frame its optional YouTube video. It has to come
+      // after the site-wide rule to override it.
+      {
+        source: "/clean-light",
+        headers: [
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: CSP_REPORT_ONLY.replace("frame-src ", "frame-src https://www.youtube-nocookie.com "),
+          },
+        ],
+      },
     ];
   },
 };

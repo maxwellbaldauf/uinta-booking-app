@@ -310,33 +310,13 @@ export default function TroubleshootingPage() {
             summary="Why Won’t My Clean Light Turn Off?"
           >
             <p>
-              On most residential ice machines, the clean light is an interval
-              timer, not a sensor. It comes on after a set number of operating
-              hours or cycles, and it has to be reset manually after cleaning. If
-              it stayed on after you cleaned the machine, the reset almost
-              certainly wasn’t performed.
-            </p>
-            <p>
-              The reset procedure varies by brand and often by model within a
-              brand. Some use a button held for several seconds, some require a
-              specific power-cycle sequence, some reset automatically only after a
-              complete factory clean cycle runs start to finish.
-            </p>
-            <p>
-              A smaller number of machines use a conductivity or scale sensor
-              rather than a timer. On those, the light staying on after cleaning
-              means the sensor is still detecting buildup, which usually means the
-              cleaning didn’t fully remove the scale.
-            </p>
-            <p>
-              Either way, the light itself isn’t the problem. An indicator that’s
-              been on for months means the machine has gone at least one full
-              service interval past due, and clearing the light without cleaning
-              the machine only removes the reminder.
-            </p>
-            <p>We reset the indicator as part of every visit.</p>
-            <p>
-              <Link href="/brands">Clean light behavior by brand</Link>.
+              On most residential ice machines the clean light is an interval
+              timer that has to be reset manually, so if it stayed on after you
+              cleaned the machine, the reset almost certainly wasn’t performed.
+              On the smaller number that use a scale sensor instead, a light that
+              stays on means buildup is still there, and our page on{" "}
+              <Link href="/clean-light">what your clean light means</Link> covers
+              what to do next.
             </p>
           </AccordionItem>
 

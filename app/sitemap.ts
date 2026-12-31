@@ -13,6 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/", priority: 1, dateKey: "home" },
     { path: "/ice-machine-cleaning", priority: 0.9, dateKey: "iceMachineCleaning" },
     { path: "/troubleshooting", priority: 0.9, dateKey: "troubleshooting" },
+    { path: "/clean-light", priority: 0.7, dateKey: "cleanLight" },
     { path: "/brands", priority: 0.8, dateKey: "brands" },
     { path: "/service-areas", priority: 0.8, dateKey: "serviceAreas" },
     { path: "/about", priority: 0.6, dateKey: "about" },

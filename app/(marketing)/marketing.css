@@ -1621,3 +1621,11 @@
   font-size: var(--text-sm);
   color: var(--ink-faint);
 }
+
+/* Optional YouTube embed (/clean-light). */
+.mkt-video iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
