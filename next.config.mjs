@@ -24,7 +24,7 @@ const CSP_REPORT_ONLY = [
   "default-src 'self'",
   `script-src 'self' https://js.stripe.com https://maps.googleapis.com https://*.clarity.ms https://challenges.cloudflare.com ${GOOGLE_ADS_SCRIPT} ${META_SCRIPT}`,
   `connect-src 'self' https://api.stripe.com https://maps.googleapis.com https://*.clarity.ms ${GOOGLE_ADS_CONNECT} ${META_CONNECT}`,
-  "frame-src https://js.stripe.com https://challenges.cloudflare.com https://www.youtube-nocookie.com",
+  "frame-src https://js.stripe.com https://challenges.cloudflare.com",
   `img-src 'self' data: https: ${GOOGLE_ADS_IMG}`,
   "style-src 'self'",
   "font-src 'self'",
@@ -80,6 +80,17 @@ const nextConfig = {
             value: "camera=(), microphone=(), geolocation=()",
           },
           { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY },
+        ],
+      },
+      // /clean-light alone may frame its optional YouTube video. It has to come
+      // after the site-wide rule to override it.
+      {
+        source: "/clean-light",
+        headers: [
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: CSP_REPORT_ONLY.replace("frame-src ", "frame-src https://www.youtube-nocookie.com "),
+          },
         ],
       },
     ];
