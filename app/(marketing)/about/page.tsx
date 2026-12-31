@@ -94,8 +94,8 @@ export default function AboutPage() {
           We’re based in Lehi and come to your home anywhere within 75 miles of
           Lehi, including Utah County, Salt Lake County, and the Park City and
           Heber corridor. The{" "}
-          <Link href="/service-areas">service areas page</Link> lists every
-          city, with water hardness figures where a utility publishes them, and{" "}
+          <Link href="/service-areas">service areas page</Link> covers the
+          areas we serve, with water hardness figures where a utility publishes them, and{" "}
           <Link href="/blog">our weekly notes</Link> record the cleanings we
           complete each week.
         </p>
