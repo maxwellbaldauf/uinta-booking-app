@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getPublishedCityPages } from "@/lib/cityPages";
-import { NAP, PAGE_UPDATED, SERVICE_CITIES } from "@/lib/site";
+import { NAP, PAGE_UPDATED } from "@/lib/site";
 import { pageMetadata } from "@/lib/seo";
 import { breadcrumbSchema, webPageSchema } from "@/lib/schema";
 import { JsonLd } from "@/components/marketing/JsonLd";
@@ -22,7 +22,6 @@ const JUMP = [
   { id: "ogden-northern-utah", label: "Ogden and northern Utah" },
   { id: "utah-valley", label: "Utah Valley" },
   { id: "orem-provo", label: "Orem and Provo" },
-  { id: "full-list", label: "Every city we serve" },
   { id: "water-hardness", label: "Water hardness by area" },
 ];
 
@@ -391,21 +390,13 @@ export default async function ServiceAreasPage() {
               .
             </p>
           </AccordionItem>
-
-          <AccordionItem
-            id="full-list"
-            headingLevel={2}
-            summary="Every City We Serve"
-          >
-            <p>{SERVICE_CITIES.join(", ")}.</p>
-            <p>
-              We’re based in Lehi and serve a 75-mile radius, so if your city
-              isn’t on the list there’s a good chance you’re still inside it.
-              Call or text <a href={NAP.phoneHref}>{NAP.phoneDisplay}</a> and
-              we’ll confirm.
-            </p>
-          </AccordionItem>
         </Accordion>
+        {/* The id keeps old #full-list links landing on the coverage statement. */}
+        <p id="full-list">
+          We serve Utah, Salt Lake, Summit, Wasatch, Davis and Weber counties,
+          and anywhere else within 75 miles of Lehi. Not sure if you’re inside
+          it? Call or text <a href={NAP.phoneHref}>{NAP.phoneDisplay}</a>.
+        </p>
       </section>
 
       {/* WATER HARDNESS BY AREA */}

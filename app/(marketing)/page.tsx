@@ -90,7 +90,7 @@ export default async function HomePage({
   const schema = [
     localBusinessSchema({
       ...(priceCents != null ? { priceCents } : {}),
-      extraCities: cityNames,
+      cities: cityNames,
     }),
     websiteSchema(),
     breadcrumbSchema([{ name: "Home", path: "/" }]),

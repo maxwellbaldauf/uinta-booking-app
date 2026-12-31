@@ -88,7 +88,7 @@ export const PAGE_UPDATED = {
   troubleshooting: { display: "September 2026", iso: "2026-09-01" },
   iceMachineCleaning: { display: "September 2026", iso: "2026-09-01" },
   brands: { display: "September 2026", iso: "2026-09-01" },
-  serviceAreas: { display: "December 2026", iso: "2026-12-02" },
+  serviceAreas: { display: "December 2026", iso: "2026-12-30" },
   about: { display: "December 2026", iso: "2026-12-02" },
   reviews: { display: "December 2, 2026", iso: "2026-12-02" },
   terms: { display: "September 30, 2026", iso: "2026-09-30" },
@@ -155,8 +155,8 @@ export const FOOTER_LINKS = [
   { href: "/contact", label: "Contact" },
 ] as const;
 
-// Every city named on /service-areas (§ "Every City We Serve"). Feeds the
-// LocalBusiness `areaServed` in Phase 6; kept here so there's one list.
+// Cities the business serves. Not listed on any page: used for canonical city
+// names on /service-areas/[city] and by the chat assistant's knowledge base.
 export const SERVICE_CITIES = [
   "Alpine",
   "Alta",

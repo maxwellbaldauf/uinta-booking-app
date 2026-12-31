@@ -18,7 +18,6 @@ import {
   NAP,
   OPENING_HOURS_SPECIFICATION,
   SAME_AS,
-  SERVICE_CITIES,
   SERVICE_RADIUS_METERS,
   SITE_ORIGIN,
 } from "./site";
@@ -59,9 +58,9 @@ export function localBusinessSchema(opts?: {
   // Live-sourced, like serviceSchema()'s offer — never a literal, so this
   // can't drift from the actual price the way a hardcoded range could.
   priceCents?: number;
-  // Cities with a published /service-areas/[city] page (real jobs behind
-  // them), merged into areaServed on top of SERVICE_CITIES.
-  extraCities?: string[];
+  // Cities with a published /service-areas/[city] page: the only cities named
+  // in areaServed. Coverage beyond them is the GeoCircle.
+  cities?: string[];
 }): Record<string, unknown> {
   return {
     ...businessCore(),
@@ -84,7 +83,7 @@ export function localBusinessSchema(opts?: {
       latitude: LEHI_CITY_CENTER_GEO.lat,
       longitude: LEHI_CITY_CENTER_GEO.lng,
     },
-    // The 75-mile radius the site states, then the named cities inside it.
+    // The 75-mile radius the site states, then the cities that have their own page.
     areaServed: [
       {
         "@type": "GeoCircle",
@@ -95,9 +94,7 @@ export function localBusinessSchema(opts?: {
         },
         geoRadius: SERVICE_RADIUS_METERS,
       },
-      ...Array.from(new Set([...SERVICE_CITIES, ...(opts?.extraCities ?? [])])).map(
-        (city) => ({ "@type": "City", name: city })
-      ),
+      ...(opts?.cities ?? []).map((city) => ({ "@type": "City", name: city })),
     ],
     openingHoursSpecification: OPENING_HOURS_SPECIFICATION,
     sameAs: SAME_AS,
