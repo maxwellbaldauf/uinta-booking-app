@@ -66,6 +66,9 @@ export default async function CleanLightPage() {
           Usually, yes. The steps depend on the model, so follow your manual.
           Resetting the light clears the reminder. It does not clean the machine.
         </p>
+        <p>
+          We also have <Link href="/brands">notes on the brands we see most</Link>.
+        </p>
         {/^[A-Za-z0-9_-]{11}$/.test(VIDEO_ID) && (
           <div className="mkt-video">
             <iframe

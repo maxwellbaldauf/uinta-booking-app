@@ -84,7 +84,7 @@ export const OPENING_HOURS_SPECIFICATION = [
 // constants object so every page's date (and any future rendering of it)
 // stays in sync from a single edit.
 export const PAGE_UPDATED = {
-  home: { display: "September 2026", iso: "2026-09-01" },
+  home: { display: "December 2026", iso: "2026-12-30" },
   troubleshooting: { display: "December 2026", iso: "2026-12-30" },
   cleanLight: { display: "December 2026", iso: "2026-12-30" },
   iceMachineCleaning: { display: "September 2026", iso: "2026-09-01" },

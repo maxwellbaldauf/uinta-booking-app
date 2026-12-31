@@ -201,9 +201,8 @@ export default function BrandsPage() {
               history.
             </p>
             <p>
-              <Link href="/clean-light">
-                Why a clean light stays on
-              </Link>
+              {/* Plain <a> on purpose: /clean-light has its own CSP. */}
+              <a href="/clean-light">Why a clean light stays on</a>
               .
             </p>
           </AccordionItem>

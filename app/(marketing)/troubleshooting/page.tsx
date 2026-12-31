@@ -315,7 +315,7 @@ export default function TroubleshootingPage() {
               cleaned the machine, the reset almost certainly wasn’t performed.
               On the smaller number that use a scale sensor instead, a light that
               stays on means buildup is still there, and our page on{" "}
-              <Link href="/clean-light">what your clean light means</Link> covers
+              <a href="/clean-light">what your clean light means</a> covers
               what to do next.
             </p>
           </AccordionItem>

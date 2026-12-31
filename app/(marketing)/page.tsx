@@ -178,7 +178,8 @@ export default async function HomePage({
             </li>
             <li>The cubes come out hollow, soft, or fused together in a sheet.</li>
             <li>
-              <Link href="/clean-light">The clean light came on</Link> a while ago
+              {/* Plain <a> on purpose: /clean-light has its own CSP (next.config.mjs). */}
+              <a href="/clean-light">The clean light came on</a> a while ago
               and you’ve been ignoring it.
             </li>
             <li>Something smells musty when you open the door.</li>
