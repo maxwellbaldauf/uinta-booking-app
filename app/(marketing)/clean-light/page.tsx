@@ -44,6 +44,9 @@ export default async function CleanLightPage() {
       <JsonLd graph={schema} />
       <header className="mkt-pagehead">
         <h1>Your clean light is on. Here’s what it means.</h1>
+        <p className="mkt-updated">
+          Last updated: {PAGE_UPDATED.cleanLight.display}
+        </p>
         <p className="mkt-lead">
           The light is a reminder, not a breakdown. On most home ice machines it
           comes on after a set number of hours or cycles. Your machine is asking
