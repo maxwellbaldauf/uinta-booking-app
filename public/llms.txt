@@ -12,7 +12,7 @@ Residential ice machine cleaning, in the customer's home: a full teardown of rem
 
 ## Service area
 
-Anywhere within 75 miles of Lehi, Utah, including Utah County, Salt Lake County, and the Park City and Heber corridor. The full city list is at https://uintaice.com/service-areas.
+Anywhere within 75 miles of Lehi, Utah, including Utah County, Salt Lake County, and the Park City and Heber corridor. Area-by-area details and the cities with their own page are at https://uintaice.com/service-areas.
 
 ## Price
 
@@ -32,8 +32,9 @@ Book online at https://uintaice.com/book, or call or text (801) 796-2675.
 
 - [Service](https://uintaice.com/ice-machine-cleaning): what a visit includes, what to do before we arrive, how often a machine needs service, and what we don't do
 - [Troubleshooting](https://uintaice.com/troubleshooting): what less ice, cloudy ice, bad-tasting ice, black slime, and visible buildup mean
+- [Clean light](https://uintaice.com/clean-light): what an ice machine's clean light means and what to do about it
 - [Brands](https://uintaice.com/brands): the residential brands we service and brand-specific notes
-- [Service Areas](https://uintaice.com/service-areas): every city we serve
+- [Service Areas](https://uintaice.com/service-areas): the areas we serve
 - [FAQ](https://uintaice.com/#faq): common questions about the service
 - [Reviews](https://uintaice.com/reviews): customer testimonials and our Google reviews
 - [About](https://uintaice.com/about): who we are, what we do and don't do (cleaning only, no repairs), and who owns the business

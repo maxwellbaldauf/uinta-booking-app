@@ -194,7 +194,7 @@ Do We Service Your Machine?
 **Machine types.** Undercounter and built-in residential ice machines producing nugget, pebble, gourmet, clear, and crescent ice.
 
 **Where we work.** Based in Lehi, serving a 75-mile radius across Utah County and Salt Lake County, including Alpine, Highland, Salt Lake City, Holladay, Park City, Heber City, Draper, and Sandy.
-→ Link: [the full list of cities we serve](/service-areas)
+→ Link: [the areas we serve](/service-areas)
 
 **Not sure what's wrong yet?**
 → Link: [what each symptom means, and what to check first](/troubleshooting)
@@ -312,7 +312,7 @@ A residential visit takes about one hour. All supplies are included. Call or tex
 | From section | To page | Anchor text |
 |---|---|---|
 | 9 — Who this is for | `/brands` | brand-specific cleaning notes for each machine |
-| 9 — Who this is for | `/service-areas` | the full list of cities we serve |
+| 9 — Who this is for | `/service-areas` | the areas we serve |
 | 9 — Who this is for | `/troubleshooting` | what each symptom means, and what to check first |
 | 10 — FAQ (Park City question) | `/service-areas` | see whether you're in our service area |
 | Hero, 11, 12 | `/book` | Book a cleaning |

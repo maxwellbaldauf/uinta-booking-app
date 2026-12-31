@@ -421,7 +421,7 @@ export default async function HomePage({
             {city("holladay", "Holladay")}, {city("park-city", "Park City")}, Heber
             City, {city("draper", "Draper")},{" "}
             {city("south-jordan", "South Jordan")}, and Sandy.{" "}
-            <Link href="/service-areas">The full list of cities we serve</Link>.
+            <Link href="/service-areas">The areas we serve</Link>.
           </p>
           <p>
             <strong>Not sure what’s wrong yet?</strong>{" "}
